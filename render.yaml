@@ -1,39 +1,12 @@
 services:
-  - type: pserv
-    name: koracart-mysql
-    runtime: image
-    image:
-      url: docker.io/library/mysql:8.4
-    plan: 0.5c-512mb
-    region: frankfurt
-    disk:
-      name: koracart-mysql-data
-      mountPath: /var/lib/mysql
-      sizeGB: 10
-    envVars:
-      - key: MYSQL_ROOT_PASSWORD
-        generateValue: true
-      - key: MYSQL_DATABASE
-        value: koracart
-      - key: MYSQL_USER
-        value: koracart
-      - key: MYSQL_PASSWORD
-        generateValue: true
-
   - type: web
     name: koracart-marketplace
     runtime: docker
-    plan: 0.5c-512mb
+    plan: free
     region: frankfurt
     dockerfilePath: ./Dockerfile
     healthCheckPath: /up
     autoDeployTrigger: checksPass
-    preDeployCommand: sh docker/wait-for-db.sh && php artisan migrate --force
-    initialDeployHook: sh docker/wait-for-db.sh && php artisan db:seed --force
-    disk:
-      name: koracart-public-uploads
-      mountPath: /var/www/html/storage/app/public
-      sizeGB: 5
     envVars:
       - key: APP_NAME
         value: KoraCart
@@ -59,42 +32,34 @@ services:
       - key: DB_CONNECTION
         value: mysql
       - key: DB_HOST
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          property: host
+        sync: false
       - key: DB_PORT
-        value: "3306"
+        value: "4000"
       - key: DB_DATABASE
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          envVarKey: MYSQL_DATABASE
+        sync: false
       - key: DB_USERNAME
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          envVarKey: MYSQL_USER
+        sync: false
       - key: DB_PASSWORD
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          envVarKey: MYSQL_PASSWORD
+        sync: false
+      - key: MYSQL_ATTR_SSL_CA
+        value: /etc/ssl/certs/ca-certificates.crt
+      - key: MYSQL_ATTR_SSL_VERIFY_SERVER_CERT
+        value: "true"
       - key: SESSION_DRIVER
-        value: file
+        value: database
       - key: SESSION_SECURE_COOKIE
         value: "true"
       - key: CACHE_STORE
-        value: file
-      - key: QUEUE_CONNECTION
         value: database
+      - key: QUEUE_CONNECTION
+        value: sync
       - key: FILESYSTEM_DISK
-        value: public
-      - key: SEED_DEMO_DATA
-        value: "false"
+        value: local
       - key: RUN_MIGRATIONS
-        value: "false"
+        value: "true"
       - key: RUN_SEEDERS
+        value: "true"
+      - key: SEED_DEMO_DATA
         value: "false"
       - key: ADMIN_NAME
         value: KoraCart Administrator
@@ -114,124 +79,13 @@ services:
         value: NGN
       - key: MAIL_MAILER
         value: log
+      - key: MAIL_FROM_ADDRESS
+        value: no-reply@koracart.local
+      - key: MAIL_FROM_NAME
+        value: KoraCart
+      - key: IMAGEKIT_PRIVATE_KEY
+        sync: false
       - key: PLATFORM_COMMISSION_RATE
         value: "5"
       - key: DEFAULT_DELIVERY_FEE_KOBO
         value: "150000"
-
-  - type: worker
-    name: koracart-queue
-    runtime: docker
-    dockerCommand: php artisan queue:work --sleep=3 --tries=3 --timeout=90
-    plan: 0.5c-512mb
-    region: frankfurt
-    autoDeployTrigger: checksPass
-    envVars:
-      - key: APP_NAME
-        value: KoraCart
-      - key: APP_ENV
-        value: production
-      - key: APP_DEBUG
-        value: "false"
-      - key: APP_KEY
-        fromService:
-          name: koracart-marketplace
-          type: web
-          envVarKey: APP_KEY
-      - key: APP_URL
-        fromService:
-          name: koracart-marketplace
-          type: web
-          envVarKey: RENDER_EXTERNAL_URL
-      - key: APP_TIMEZONE
-        value: Africa/Lagos
-      - key: LOG_CHANNEL
-        value: stderr
-      - key: DB_CONNECTION
-        value: mysql
-      - key: DB_HOST
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          property: host
-      - key: DB_PORT
-        value: "3306"
-      - key: DB_DATABASE
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          envVarKey: MYSQL_DATABASE
-      - key: DB_USERNAME
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          envVarKey: MYSQL_USER
-      - key: DB_PASSWORD
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          envVarKey: MYSQL_PASSWORD
-      - key: QUEUE_CONNECTION
-        value: database
-      - key: CACHE_STORE
-        value: file
-      - key: MAIL_MAILER
-        value: log
-      - key: PAYSTACK_SECRET_KEY
-        fromService:
-          name: koracart-marketplace
-          type: web
-          envVarKey: PAYSTACK_SECRET_KEY
-
-  - type: cron
-    name: koracart-scheduler
-    runtime: docker
-    dockerCommand: php artisan schedule:run
-    schedule: "* * * * *"
-    plan: 0.5c-512mb
-    region: frankfurt
-    autoDeployTrigger: checksPass
-    envVars:
-      - key: APP_NAME
-        value: KoraCart
-      - key: APP_ENV
-        value: production
-      - key: APP_DEBUG
-        value: "false"
-      - key: APP_KEY
-        fromService:
-          name: koracart-marketplace
-          type: web
-          envVarKey: APP_KEY
-      - key: APP_TIMEZONE
-        value: Africa/Lagos
-      - key: LOG_CHANNEL
-        value: stderr
-      - key: DB_CONNECTION
-        value: mysql
-      - key: DB_HOST
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          property: host
-      - key: DB_PORT
-        value: "3306"
-      - key: DB_DATABASE
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          envVarKey: MYSQL_DATABASE
-      - key: DB_USERNAME
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          envVarKey: MYSQL_USER
-      - key: DB_PASSWORD
-        fromService:
-          name: koracart-mysql
-          type: pserv
-          envVarKey: MYSQL_PASSWORD
-      - key: QUEUE_CONNECTION
-        value: database
-      - key: CACHE_STORE
-        value: file

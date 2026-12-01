@@ -100,7 +100,7 @@ Configure the Paystack webhook URL as:
 
 `https://YOUR_DOMAIN/payments/paystack/webhook`
 
-The application supports Paystack’s current timestamped `Paystack-Signature` header using the webhook signing secret (`whsec_...`), including a five-minute replay window and multiple active secrets during rotation. It retains compatibility with the legacy `X-Paystack-Signature` header while it is still enabled. Signed payment events are queued for processing; a queue worker must be running. Successful transactions are then verified server-side. Configure `MAIL_MAILER=smtp` and your SMTP host, port, username and password to deliver transactional email and password-reset messages; the default local mailer writes messages to the log. Do not put the secret key in frontend code, commit it to Git, or send it through chat. KoraCart stores payment references and verification metadata, not customers' card numbers or CVVs.
+The application supports Paystack’s current timestamped `Paystack-Signature` header using the webhook signing secret (`whsec_...`), including a five-minute replay window and multiple active secrets during rotation. It retains compatibility with the legacy `X-Paystack-Signature` header while it is still enabled. Signed payment events are dispatched to the payment-processing job and verified server-side. Local Docker development uses a database queue and a separate worker; the zero-cost Render deployment uses `QUEUE_CONNECTION=sync`, so the same job is processed within the web request without a paid worker. Configure the optional Resend API transport to deliver transactional email and password-reset messages; the default mailer writes messages to the log. Do not put the secret key in frontend code, commit it to Git, or send it through chat. KoraCart stores payment references and verification metadata, not customers' card numbers or CVVs.
 
 The customer pays once for the combined checkout. KoraCart creates one parent order and separate vendor orders. Commission is calculated per vendor order. Vendor earnings are released to the vendor ledger after the relevant shipment is marked delivered. The first implementation records vendor withdrawals and administrator settlement; it does not automatically transfer money to vendor bank accounts.
 
@@ -117,25 +117,46 @@ The customer pays once for the combined checkout. KoraCart creates one parent or
 
 5. Open `http://localhost:8080`.
 
-The local Docker Compose app container can run migrations and seed development data at startup. Separate queue-worker and scheduler containers process payment webhooks and scheduled reservation expiry. MySQL data and uploaded public files are stored in Docker volumes. In the Render deployment, migrations run as a pre-deploy command and the initial administrator/categories are seeded once after the first successful deploy; routine container restarts do not reseed production data.
+The local Docker Compose app container can run migrations and seed development data at startup. Separate queue-worker and scheduler containers process payment webhooks and scheduled reservation expiry. MySQL data and uploaded public files are stored in Docker volumes. In the zero-cost Render deployment, migrations and idempotent base seeding run from the container entrypoint on startup; the application uses an external TiDB database and ImageKit for uploaded images, so no persistent Render disk is required.
 
-## Cloud deployment (Render)
+## Zero-cost cloud deployment (Render Free + TiDB + ImageKit)
 
-KoraCart includes a Render Blueprint (`render.yaml`) for a multi-service cloud deployment. It provisions:
+KoraCart can be demonstrated on a $0/month infrastructure configuration using free tiers. This is suitable for a final-year project demonstration and low-volume evaluation; it is not a production-grade hosting guarantee.
 
-- A public Laravel web service with HTTPS and a `/up` health check.
-- A private MySQL 8.4 service with a persistent database disk.
-- A dedicated queue worker for payment and background jobs.
-- A scheduled job that runs Laravel's scheduler every minute.
-- Persistent storage for uploaded product and shop images.
+### Free services
 
-The deployment uses Render's Frankfurt region. Database migrations run as a pre-deploy operation, while the initial administrator and base categories are seeded once after the first successful deployment. Demo catalogue seeding is disabled in production. Production seeding refuses to use the development fallback administrator password.
+- **Render Free Web Service:** runs the Laravel Docker container. The free service has 750 instance-hours per workspace each month, sleeps after 15 minutes without inbound traffic, may restart, and can take about a minute to wake. Its filesystem is ephemeral, so KoraCart does not store uploaded images on the Render container.
+- **TiDB Cloud Starter (MySQL-compatible):** stores marketplace data. The first five free MySQL-compatible Starter instances in an organisation receive up to 5 GiB row storage and 50 million Request Units per month. Keep the spending limit at $0; when a free quota is exhausted, new connections are denied or operations are throttled until the quota resets. TiDB supports the common MySQL 5.7/8.0 protocol and syntax used by this application, but it is not a drop-in replacement for every MySQL feature. Run the full migration and checkout/payment test suite against the created TiDB instance before accepting the deployment.
+- **ImageKit Forever Free:** stores and delivers vendor product/shop images. The published free plan includes 3 GB DAM storage and 20 GB monthly bandwidth. Use its server-side API key only in Render environment variables; never expose the private key in browser code or commit it to Git.
+- **Resend (optional):** transactional email can be enabled on its free plan (3,000 emails per month, capped at 100 per day) after configuring a verified sender domain and API key. Until then, `MAIL_MAILER=log` writes email messages to application logs rather than delivering them. The Composer SDK is included, and Laravel's Resend mail transport is configured.
 
-To deploy, place the contents of this project at the root of a GitHub repository, connect that repository to Render, and create a new Blueprint using `render.yaml`. During Blueprint creation, provide an administrator email, a strong administrator password, Paystack test public/secret keys, and the Paystack test webhook signing secret (`whsec_...`). The `PAYSTACK_WEBHOOK_SECRET` variable is included in the Blueprint and is required for the modern `Paystack-Signature` header. Test and live webhook signing secrets are separate; configure the matching secret for each environment. Keep all credentials in Render's environment settings; never commit them to the repository or send them through chat. Use Paystack test credentials for acceptance testing and switch to live credentials only after successful verification and approval.
+### Render Blueprint setup
 
-The Blueprint uses paid Render compute and persistent disks. The smallest proposed configuration is an estimate only; confirm the current Render price and your workspace billing before provisioning. The application initially uses the `log` mail driver, so outbound email and password-reset delivery require SMTP credentials to be configured before those features are used operationally.
+1. Create a free Render account and connect the GitHub repository `Davidnna/koracart`.
+2. Create a Blueprint from the repository root and select the included `render.yaml`. It provisions one **Free** web service only; it does not create a paid MySQL server, worker, cron job, or persistent disk.
+3. Create a free MySQL-compatible TiDB Cloud Starter instance. Set its monthly spending limit to **$0**. Copy its public endpoint, port, database name, username, and password into the Render environment variables `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD`. TiDB Starter requires TLS; the Blueprint points PDO at the container's CA bundle using `MYSQL_ATTR_SSL_CA`.
+4. Create an ImageKit free account and generate a private API key with media upload/read-write permission. Add it to `IMAGEKIT_PRIVATE_KEY` in Render. The private key must remain a secret; the application uploads server-side and stores the returned public URL and file ID.
+5. Add the KoraCart administrator email and a strong password, plus Paystack **test** public, secret, and webhook signing keys. Do not put credentials in GitHub or this repository.
+6. Keep `RUN_MIGRATIONS=true`, `RUN_SEEDERS=true`, and `SEED_DEMO_DATA=false`. The container entrypoint runs migrations and idempotent base seeding at startup. The first successful start creates the administrator and base categories.
+7. Deploy. Use the free `onrender.com` URL generated by Render; do not purchase a domain for the academic demonstration.
+8. Once the deployment is live, create a Resend account only if password-reset/transactional email is required. Verify a sender domain, then set `MAIL_MAILER=resend`, `RESEND_API_KEY`, and `MAIL_FROM_ADDRESS` in Render. Without these settings, email is logged but not delivered.
 
-The GitHub Actions workflow runs the Laravel feature tests on pushes and pull requests. Render is configured to deploy after repository checks pass. Before public launch, verify registration, vendor approval, product uploads, checkout, Paystack callbacks and signed webhooks, stock reservation and release, delivery updates, vendor settlement, password reset and database backup/restore. Because the MySQL service is self-managed on a persistent disk, configure regular logical backups with `mysqldump` and test restoration; do not use a Render disk snapshot as the recovery method for the live MySQL data directory.
+### How the free deployment handles background work and persistence
+
+- `QUEUE_CONNECTION=sync` processes the Paystack verification job in the web request, so no paid queue worker is required. Webhook processing remains idempotent; verify it with Paystack test events.
+- Reservation expiry is run opportunistically on incoming application traffic, at most once every five minutes using the database cache. This avoids a paid Render cron service. If the site receives no traffic, expiry processing waits until the next request; payment verification independently detects expired reservations and marks late payments for review. This is an intentional free-tier compromise: order expiry is not guaranteed to run at the exact expiry minute when the site is idle.
+- Sessions and cache use database-backed tables, so they survive Render container restarts. Product and shop image uploads are sent to ImageKit; the ephemeral Render filesystem is not used for persistent media.
+- The application currently defaults to the `log` mailer. To enable password-reset and transactional email, set `MAIL_MAILER=resend`, `RESEND_API_KEY`, and a sender address on a domain verified with Resend. Render Free blocks outbound SMTP ports 25, 465, and 587, so use the HTTPS-based Resend transport rather than SMTP.
+
+### Free-tier limitations and cost boundary
+
+Render Free services are intended for testing, hobby projects and previews; they have no uptime SLA, can sleep/restart, and do not provide persistent disks, workers, cron jobs, or one-off shell commands. TiDB and ImageKit also enforce free usage quotas. Monitor all three dashboards and keep each provider's spending/overage controls disabled where available. If any free quota is exceeded, functionality may be throttled or suspended rather than remaining available at no cost.
+
+The infrastructure subscription target is **$0 per month** while usage remains within these free quotas. Paystack's transaction-processing fees are separate and apply only to successful live transactions; test-mode payments do not settle real funds. A custom domain is also excluded unless one is already owned.
+
+### Pre-launch acceptance checks
+
+Before presenting the application, verify registration and login, administrator seeding, vendor approval, product and shop image upload/replacement, customer checkout, Paystack test callbacks and signed webhooks, inventory reservation and expiry, delivery updates, vendor settlement records, password-reset email (if Resend is configured), and database export/restore. Keep a separate database export because the free TiDB tier's free usage allowance is not a substitute for an independent backup.
 
 ## Important application behaviour
 
@@ -144,7 +165,7 @@ The GitHub Actions workflow runs the Laravel feature tests on pushes and pull re
 - Each vendor order has its own shipment and tracking history.
 - Delivery personnel can update only shipments currently assigned to them.
 - Stock is reserved during checkout and deducted only after verified payment.
-- Expired unpaid orders release their stock reservations.
+- Expired unpaid orders release their stock reservations when the expiry command runs. On the zero-cost Render configuration, this cleanup is traffic-triggered and may be delayed while the application is idle.
 - Repeated Paystack webhooks are handled idempotently; a second successful payment for an already-paid order is flagged rather than fulfilling the order twice.
 - All money is stored as integer kobo to avoid floating-point currency calculations.
 - Product and delivery-address snapshots preserve the information used when an order was placed.

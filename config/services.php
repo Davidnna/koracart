@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'imagekit' => [
+        'private_key' => env('IMAGEKIT_PRIVATE_KEY'),
+    ],
+    'resend' => [
+        'key' => env('RESEND_API_KEY'),
+    ],
     'paystack' => [
         'public_key' => env('PAYSTACK_PUBLIC_KEY'),
         'secret_key' => env('PAYSTACK_SECRET_KEY'),

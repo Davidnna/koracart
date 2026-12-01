@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Vendor;
 use App\Http\Controllers\Controller;
 use App\Services\AuditService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use App\Services\ImageKitMediaService;
+use Throwable;
 
 class VendorShopController extends Controller
 {
@@ -16,7 +18,7 @@ class VendorShopController extends Controller
         return view('vendor.shop.edit', compact('shop'));
     }
 
-    public function update(Request $request, AuditService $audit)
+    public function update(Request $request, AuditService $audit, ImageKitMediaService $media)
     {
         $shop = $request->user()->vendorProfile->shop;
         $data = $request->validate([
@@ -25,19 +27,42 @@ class VendorShopController extends Controller
             'logo' => ['nullable', 'image', 'max:2048'],
             'banner' => ['nullable', 'image', 'max:4096'],
         ]);
-        $shop->name = $data['name'];
-        $shop->description = $data['description'] ?? null;
-        if ($shop->isDirty('name')) {
-            $shop->slug = Str::slug($data['name']).'-'.Str::lower(Str::random(5));
-        }
-        foreach (['logo', 'banner'] as $field) {
-            if ($request->hasFile($field)) {
-                $column = $field.'_path';
-                if ($shop->{$column}) Storage::disk('public')->delete($shop->{$column});
-                $shop->{$column} = $request->file($field)->store('shops', 'public');
+
+        $uploads = [];
+        try {
+            foreach (['logo', 'banner'] as $field) {
+                if ($request->hasFile($field)) {
+                    $uploads[$field] = $media->upload($request->file($field), 'shops');
+                }
             }
+        } catch (Throwable $exception) {
+            foreach ($uploads as $upload) $media->delete($upload['file_id']);
+            throw $exception;
         }
-        $shop->save();
+
+        $oldFileIds = [];
+        try {
+            DB::transaction(function () use ($shop, $data, $uploads, &$oldFileIds) {
+                $shop->name = $data['name'];
+                $shop->description = $data['description'] ?? null;
+                if ($shop->isDirty('name')) {
+                    $shop->slug = Str::slug($data['name']).'-'.Str::lower(Str::random(5));
+                }
+                foreach ($uploads as $field => $upload) {
+                    $pathColumn = $field.'_path';
+                    $idColumn = $field.'_file_id';
+                    if ($shop->{$idColumn}) $oldFileIds[] = $shop->{$idColumn};
+                    $shop->{$pathColumn} = $upload['url'];
+                    $shop->{$idColumn} = $upload['file_id'];
+                }
+                $shop->save();
+            });
+        } catch (Throwable $exception) {
+            foreach ($uploads as $upload) $media->delete($upload['file_id']);
+            throw $exception;
+        }
+
+        foreach ($oldFileIds as $oldFileId) $media->delete($oldFileId);
         $audit->record('shop.updated', $shop);
         return back()->with('success', 'Your shop profile has been updated.');
     }

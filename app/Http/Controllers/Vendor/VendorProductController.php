@@ -7,8 +7,10 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\InventoryReservation;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use App\Services\ImageKitMediaService;
+use Throwable;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -28,7 +30,7 @@ class VendorProductController extends Controller
         return view('vendor.products.form', ['product' => new Product(), 'categories' => $categories]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, ImageKitMediaService $media)
     {
         $data = $this->validateProduct($request);
         $data['shop_id'] = $this->shop()->id;
@@ -36,10 +38,25 @@ class VendorProductController extends Controller
         $data['price_kobo'] = (int) round(((float) $data['price_naira']) * 100);
         unset($data['price_naira']);
         $data['status'] = 'active';
-        $product = Product::create($data);
-        if ($request->hasFile('image')) {
-            $product->images()->create(['image_path' => $request->file('image')->store('products', 'public'), 'alt_text' => $product->name]);
+
+        $uploadedImage = $request->hasFile('image') ? $media->upload($request->file('image'), 'products') : null;
+
+        try {
+            DB::transaction(function () use ($data, $uploadedImage) {
+                $product = Product::create($data);
+                if ($uploadedImage) {
+                    $product->images()->create([
+                        'image_path' => $uploadedImage['url'],
+                        'imagekit_file_id' => $uploadedImage['file_id'],
+                        'alt_text' => $product->name,
+                    ]);
+                }
+            });
+        } catch (Throwable $exception) {
+            if ($uploadedImage) $media->delete($uploadedImage['file_id']);
+            throw $exception;
         }
+
         return redirect()->route('vendor.products.index')->with('success', 'Product added to your shop.');
     }
 
@@ -50,7 +67,7 @@ class VendorProductController extends Controller
         return view('vendor.products.form', compact('product', 'categories'));
     }
 
-    public function update(Request $request, Product $product)
+    public function update(Request $request, Product $product, ImageKitMediaService $media)
     {
         abort_unless($product->shop_id === $this->shop()->id, 403);
         $data = $this->validateProduct($request, $product->id);
@@ -60,13 +77,28 @@ class VendorProductController extends Controller
         }
         $data['price_kobo'] = (int) round(((float) $data['price_naira']) * 100);
         unset($data['price_naira']);
-        $product->update($data);
-        if ($request->hasFile('image')) {
-            $old = $product->images()->first();
-            if ($old) Storage::disk('public')->delete($old->image_path);
-            $product->images()->delete();
-            $product->images()->create(['image_path' => $request->file('image')->store('products', 'public'), 'alt_text' => $product->name]);
+
+        $uploadedImage = $request->hasFile('image') ? $media->upload($request->file('image'), 'products') : null;
+        $oldImage = $uploadedImage ? $product->images()->first() : null;
+
+        try {
+            DB::transaction(function () use ($product, $data, $uploadedImage) {
+                $product->update($data);
+                if ($uploadedImage) {
+                    $product->images()->delete();
+                    $product->images()->create([
+                        'image_path' => $uploadedImage['url'],
+                        'imagekit_file_id' => $uploadedImage['file_id'],
+                        'alt_text' => $product->name,
+                    ]);
+                }
+            });
+        } catch (Throwable $exception) {
+            if ($uploadedImage) $media->delete($uploadedImage['file_id']);
+            throw $exception;
         }
+
+        if ($oldImage) $media->delete($oldImage->imagekit_file_id);
         return redirect()->route('vendor.products.index')->with('success', 'Product updated.');
     }
 

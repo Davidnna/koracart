@@ -76,6 +76,7 @@ services:
       DB_DATABASE: koracart
       DB_USERNAME: koracart
       DB_PASSWORD: ${DB_PASSWORD:-koracart-local-password}
+      QUEUE_CONNECTION: database
     depends_on:
       db:
         condition: service_healthy
