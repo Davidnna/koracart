@@ -1,0 +1,26 @@
+KoraCart GitHub Actions fix
+
+1. Extract this patch into the root of your existing KoraCart repository.
+   It adds bootstrap/cache/.gitignore so Git preserves the required Laravel
+   cache directory while ignoring generated cache files.
+
+2. Recommended additional hardening:
+   In the existing GitHub Actions workflow, add the following step BEFORE
+   `composer install`:
+
+   - name: Prepare Laravel writable directories
+     run: |
+       mkdir -p bootstrap/cache
+       mkdir -p storage/framework/cache/data
+       mkdir -p storage/framework/sessions
+       mkdir -p storage/framework/views
+       mkdir -p storage/logs
+       chmod -R ug+rwX bootstrap/cache storage
+
+3. Commit and push the change.
+
+Suggested commit message:
+fix(ci): ensure Laravel cache directories exist before Composer scripts
+
+This patch does not contain application code or credentials. It does not
+run the application locally.
