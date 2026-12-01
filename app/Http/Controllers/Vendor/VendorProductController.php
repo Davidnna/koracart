@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Http\Controllers\Vendor;
+
+use App\Http\Controllers\Controller;
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\InventoryReservation;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class VendorProductController extends Controller
+{
+    private function shop() { return auth()->user()->vendorProfile->shop; }
+
+    public function index()
+    {
+        $products = $this->shop()->products()->with('category')->latest()->paginate(15);
+        return view('vendor.products.index', compact('products'));
+    }
+
+    public function create()
+    {
+        $categories = Category::where('is_active', true)->orderBy('name')->get();
+        return view('vendor.products.form', ['product' => new Product(), 'categories' => $categories]);
+    }
+
+    public function store(Request $request)
+    {
+        $data = $this->validateProduct($request);
+        $data['shop_id'] = $this->shop()->id;
+        $data['slug'] = Str::slug($data['name']).'-'.Str::lower(Str::random(5));
+        $data['price_kobo'] = (int) round(((float) $data['price_naira']) * 100);
+        unset($data['price_naira']);
+        $data['status'] = 'active';
+        $product = Product::create($data);
+        if ($request->hasFile('image')) {
+            $product->images()->create(['image_path' => $request->file('image')->store('products', 'public'), 'alt_text' => $product->name]);
+        }
+        return redirect()->route('vendor.products.index')->with('success', 'Product added to your shop.');
+    }
+
+    public function edit(Product $product)
+    {
+        abort_unless($product->shop_id === $this->shop()->id, 403);
+        $categories = Category::where('is_active', true)->orderBy('name')->get();
+        return view('vendor.products.form', compact('product', 'categories'));
+    }
+
+    public function update(Request $request, Product $product)
+    {
+        abort_unless($product->shop_id === $this->shop()->id, 403);
+        $data = $this->validateProduct($request, $product->id);
+        $reserved = (int) InventoryReservation::where('product_id', $product->id)->where('status', 'reserved')->where('expires_at', '>', now())->sum('quantity');
+        if ((int) $data['stock_quantity'] < $reserved) {
+            throw ValidationException::withMessages(['stock_quantity' => 'Stock cannot be reduced below the quantity currently reserved for unpaid orders.']);
+        }
+        $data['price_kobo'] = (int) round(((float) $data['price_naira']) * 100);
+        unset($data['price_naira']);
+        $product->update($data);
+        if ($request->hasFile('image')) {
+            $old = $product->images()->first();
+            if ($old) Storage::disk('public')->delete($old->image_path);
+            $product->images()->delete();
+            $product->images()->create(['image_path' => $request->file('image')->store('products', 'public'), 'alt_text' => $product->name]);
+        }
+        return redirect()->route('vendor.products.index')->with('success', 'Product updated.');
+    }
+
+    public function destroy(Product $product)
+    {
+        abort_unless($product->shop_id === $this->shop()->id, 403);
+        $product->update(['status' => 'archived']);
+        return back()->with('success', 'Product archived. Historical order records have been preserved.');
+    }
+
+    private function validateProduct(Request $request, ?int $ignore = null): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:180'],
+            'category_id' => ['nullable', Rule::exists('categories', 'id')->where('is_active', true)],
+            'sku' => ['nullable', 'string', 'max:80', 'unique:products,sku'.($ignore ? ','.$ignore : '')],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'price_naira' => ['required', 'numeric', 'min:1', 'max:100000000'],
+            'stock_quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'image' => ['nullable', 'image', 'max:4096'],
+        ]);
+    }
+}

@@ -1,0 +1,5 @@
+@extends('layouts.app')
+@section('title', 'Create an account')
+@section('content')
+<section class="auth-section"><div class="auth-card"><span class="eyebrow">Join the marketplace</span><h1>Create your account</h1><p class="muted">One account opens the door to more choice.</p><form method="POST" action="{{ route('register.store') }}">@csrf<label>Full name<input type="text" name="name" value="{{ old('name') }}" required autocomplete="name"></label><label>Email address<input type="email" name="email" value="{{ old('email') }}" required autocomplete="email"></label><label>Phone number <span class="muted">(optional)</span><input type="tel" name="phone" value="{{ old('phone') }}"></label><label>Password<input type="password" name="password" required autocomplete="new-password"></label><label>Confirm password<input type="password" name="password_confirmation" required autocomplete="new-password"></label><button class="button button-primary button-block">Create account</button></form><p class="auth-switch">Already registered? <a href="{{ route('login') }}">Sign in</a></p></div></section>
+@endsection

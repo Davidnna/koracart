@@ -1,0 +1,6 @@
+@extends('layouts.app')
+@section('title', 'My orders')
+@section('content')
+<section class="section container"><div class="section-heading"><div><span class="eyebrow">Your purchases</span><h1>My orders</h1></div><a href="{{ route('storefront.products') }}" class="text-link">Continue shopping →</a></div>
+<div class="table-card"><table class="data-table"><thead><tr><th>Order</th><th>Date</th><th>Payment</th><th>Delivery progress</th><th>Total</th><th></th></tr></thead><tbody>@forelse($orders as $order)<tr><td><strong>{{ $order->order_number }}</strong><small>{{ $order->vendorOrders->count() }} seller order(s)</small></td><td>{{ $order->created_at->format('d M Y') }}</td><td><span class="status-pill status-{{ $order->payment_status }}">{{ str_replace('_', ' ', ucfirst($order->payment_status)) }}</span></td><td>{{ str_replace('_', ' ', ucfirst($order->fulfilment_status)) }}</td><td>₦{{ number_format($order->total_kobo / 100, 2) }}</td><td><a href="{{ route('orders.show', $order) }}" class="text-link">View →</a></td></tr>@empty<tr><td colspan="6" class="table-empty">You have not placed an order yet.</td></tr>@endforelse</tbody></table></div><div class="pagination-wrap">{{ $orders->links() }}</div></section>
+@endsection

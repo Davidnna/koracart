@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 610 100" role="img" aria-labelledby="title desc">
+  <title id="title">KoraCart</title>
+  <desc id="desc">KoraCart shopping basket logo and wordmark</desc>
+  <g transform="translate(4 7)">
+    <path d="M7 27h13l10 43h48l13-34H24" fill="none" stroke="#173D35" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M42 31 55 7h25l15 24" fill="none" stroke="#F4A340" stroke-width="7" stroke-linecap="round"/>
+    <path d="M42 31h53L85 59H50z" fill="#F4A340"/>
+    <circle cx="40" cy="82" r="7" fill="#173D35"/><circle cx="79" cy="82" r="7" fill="#173D35"/>
+  </g>
+  <text x="125" y="69" font-family="Manrope, Arial, sans-serif" font-size="62" font-weight="800" letter-spacing="-3" fill="#173D35">Kora</text>
+  <text x="285" y="69" font-family="Manrope, Arial, sans-serif" font-size="62" font-weight="800" letter-spacing="-3" fill="#F4A340">Cart</text>
+</svg>
