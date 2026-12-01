@@ -247,7 +247,7 @@ return new class extends Migration
             $table->index(['delivery_person_id', 'ended_at']);
         });
 
-        Schema::create('shipment_tracking', function (Blueprint $table) {
+        Schema::create('shipment_trackings', function (Blueprint $table) {
             $table->id();
             $table->foreignId('shipment_id')->constrained()->cascadeOnDelete();
             $table->foreignId('updated_by')->constrained('users')->restrictOnDelete();
@@ -382,7 +382,7 @@ return new class extends Migration
         Schema::dropIfExists('vendor_wallet_transactions');
         Schema::dropIfExists('withdrawal_requests');
         Schema::dropIfExists('commissions');
-        Schema::dropIfExists('shipment_tracking');
+        Schema::dropIfExists('shipment_trackings');
         Schema::dropIfExists('delivery_assignments');
         Schema::dropIfExists('shipments');
         Schema::dropIfExists('inventory_reservations');

@@ -22,6 +22,16 @@ jobs:
           extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, pdo, pdo_sqlite, sqlite3, tokenizer, xml, zip
           coverage: none
 
+      - name: Prepare Laravel environment and writable directories
+        run: |
+          cp .env.example .env
+          mkdir -p bootstrap/cache
+          mkdir -p storage/framework/cache/data
+          mkdir -p storage/framework/sessions
+          mkdir -p storage/framework/views
+          mkdir -p storage/logs
+          chmod -R ug+rwX bootstrap/cache storage
+
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
