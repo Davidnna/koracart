@@ -3,7 +3,7 @@ services:
     name: koracart-marketplace
     runtime: docker
     plan: free
-    region: frankfurt
+    region: singapore
     dockerfilePath: ./Dockerfile
     healthCheckPath: /up
     autoDeployTrigger: checksPass
