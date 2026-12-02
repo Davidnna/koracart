@@ -198,3 +198,7 @@ The test suite covers storefront access, customer registration and role assignme
 - Warm orange: `#F4A340`
 - Warm ivory: `#F7F4ED`
 - Tagline: **Everything you need. One marketplace.**
+
+### Apache routing on Render
+
+The Docker image enables Apache `mod_rewrite` and `AllowOverride All` for Laravel's `public` document root. Keep `public/.htaccess`; it forwards application URLs to Laravel's front controller. Render's health check uses Laravel's `/up` endpoint.

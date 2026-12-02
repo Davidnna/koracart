@@ -117,3 +117,32 @@ PORT DECISION
 - Render supplies PORT=10000 by default for web services.
 - Keep Dockerfile EXPOSE 10000 and docker/entrypoint.sh dynamic PORT handling.
 - Do not remove PORT handling from the application container.
+
+RENDER HEALTH-CHECK / APACHE REWRITE FIX — VERSION 2.0
+The deployment log showed:
+- Apache started successfully.
+- GET /up repeatedly returned HTTP 404.
+- HEAD / returned HTTP 200.
+- Render eventually timed out waiting for the /up health check.
+
+Root cause found in source:
+- bootstrap/app.php registers Laravel's built-in health endpoint at /up.
+- render.yaml checks /up.
+- public/.htaccess was missing.
+- Apache's public document-root configuration retained AllowOverride None.
+This prevented Laravel's front-controller rewrite rules from handling non-root
+URLs. It could affect /up, /login, /shop, payment callbacks and webhooks.
+
+Corrections in v2.0:
+- Added public/.htaccess with Laravel front-controller rewrite rules.
+- Added Apache configuration enabling AllowOverride All for
+  /var/www/html/public.
+- Kept mod_rewrite enabled.
+- Kept Laravel health route /up and Render healthCheckPath /up.
+- Kept the Render-only architecture, Gmail SMTP settings and PORT decision.
+
+After pushing v2.0, verify:
+- GET /up returns HTTP 200.
+- GET /login returns the Laravel login page (HTTP 200).
+- GET /shop returns the shop page (HTTP 200).
+- Render reports the service as Live.
