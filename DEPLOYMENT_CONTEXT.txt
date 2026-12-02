@@ -146,3 +146,24 @@ After pushing v2.0, verify:
 - GET /login returns the Laravel login page (HTTP 200).
 - GET /shop returns the shop page (HTTP 200).
 - Render reports the service as Live.
+
+RENDER DEPLOYMENT FIX — VERSION 2.1
+
+The v2.0 deployment log showed that the generated Apache configuration
+contained a literal backslash-n sequence rather than actual line breaks.
+Apache consequently read the <Directory> block as an unclosed directive
+and exited with status 1.
+
+Correction:
+- Dockerfile now uses printf '%s\n' (one backslash) when generating
+  /etc/apache2/conf-available/koracart-public.conf.
+- The generated file therefore contains separate, valid Apache directives.
+- public/.htaccess and AllowOverride All remain in place.
+- Laravel /up and Render healthCheckPath /up remain aligned.
+- Existing Render, TiDB, Paystack, ImageKit and Gmail SMTP settings are retained.
+
+Separate build reproducibility observation:
+- The deployment log reports that composer.lock is absent.
+- Composer therefore resolves dependency versions during each image build.
+- This did not cause the Apache startup failure, but a committed composer.lock
+  should be added in a subsequent controlled change to make builds reproducible.
