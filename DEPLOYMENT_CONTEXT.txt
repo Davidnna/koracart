@@ -1,0 +1,98 @@
+KORACART FULL SOURCE PACKAGE — VERSION 1.8
+Deployment profile: Render-only, zero-subscription-cost target
+
+WHAT THIS ZIP CONTAINS
+This is a complete application source package, not a patch. It contains the
+Laravel application, controllers, models, middleware, services, Blade views,
+routes, migrations, seeders, assets, Docker configuration, GitHub Actions
+workflow, tests, README and the final Render-only Blueprint.
+
+FINAL HOSTING DECISION
+- Product name: KoraCart
+- Render service name: koracart
+- Render region: Singapore
+- Render plan: Free
+- Runtime: Docker / PHP 8.3 / Laravel 12
+- Database: existing TiDB Cloud Starter instance in AWS Tokyo
+- Product/shop image storage: ImageKit
+- Payments: Paystack TEST mode for acceptance testing
+- Cloudflare Pages/Workers: not used in this deployment
+- No paid Render database, worker, cron service or persistent disk is declared.
+
+CI FIXES INCLUDED
+- GitHub Actions creates a temporary .env from .env.example and prepares
+  Laravel's writable runtime directories before Composer scripts run.
+- FreeHostingSupportTest uses RefreshDatabase.
+- The shipment tracking migration creates/drops shipment_trackings, matching
+  Eloquent's ShipmentTracking model convention.
+- bootstrap/cache/.gitignore is present.
+The user reported that GitHub Actions passed after applying these fixes.
+
+IMPORTANT: APP_KEY
+The Render Blueprint requires APP_KEY as a secret. It must be a valid Laravel
+key, not an arbitrary short password. A 32-byte base64 key can be generated
+in Windows PowerShell:
+
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 32
+$rng.GetBytes($bytes)
+"base64:" + [Convert]::ToBase64String($bytes)
+$rng.Dispose()
+
+Copy the output into Render's APP_KEY environment variable. Keep it private.
+Do not put it in .env.example, GitHub, this ZIP's public source, or ChatGPT.
+
+WHAT WAS REMOVED / SHOULD NOT BE ADDED
+- The temporary CI_WORKFLOW_FIX.txt patch instruction was removed.
+- No Cloudflare Worker or Cloudflare Pages proxy is included because the
+  selected architecture is Render-only.
+- No v1.5 hybrid patch or v1.6 Pages/API patch is included.
+- No old koracart-marketplace Render service declaration remains; render.yaml
+  defines the final service as koracart in Singapore on the Free plan.
+- No previous patch ZIPs or deployment-only patch folders are nested inside
+  this source package.
+
+WHAT IS INTENTIONALLY NOT INCLUDED
+- .git: this is a source archive, not a Git repository. Preserve the .git
+  folder in your existing local GitHub Desktop repository.
+- .env: environment secrets must be configured in Render, not committed.
+- vendor/ and node_modules/: generated dependencies are installed by Composer
+  and the build process; they should not be uploaded as source.
+- composer.lock: it was not present in the latest source archive supplied for
+  repair. GitHub Actions passed without it, but a lock file should still be
+  generated and committed in a controlled Composer environment before a
+  production release to pin dependency versions.
+- Real Paystack credentials, TiDB passwords, ImageKit keys and admin password.
+
+HOW TO USE THIS FULL ZIP WITH GITHUB DESKTOP
+1. Download and extract this ZIP into a new folder.
+2. Open your existing local KoraCart repository folder.
+3. Copy the extracted package contents into the existing repository folder,
+   allowing files to merge and replacing files when prompted.
+4. Do NOT delete the repository's .git folder.
+5. Do not copy any .env file or credentials into the repository.
+6. Review GitHub Desktop. The main intended deployment change is render.yaml;
+   README.md and this context file also document the final architecture.
+7. Commit and push the complete update.
+
+Suggested commit message:
+chore(deploy): consolidate KoraCart into complete Render-only source package
+
+- Include the complete Laravel marketplace source
+- Retain successful GitHub Actions database and CI fixes
+- Configure Render service as koracart in Singapore
+- Keep TiDB and ImageKit as external free-tier services
+- Remove experimental Cloudflare deployment configuration
+- Document secret handling and final deployment procedure
+
+DO NOT DELETE THESE APPLICATION DIRECTORIES
+Keep app/, bootstrap/, config/, database/, docker/, public/, resources/,
+routes/, storage/, tests/, and .github/. They contain application code,
+database schema, deployment startup logic, assets, views, routes, runtime
+structure, automated tests and CI configuration.
+
+ONLY REMOVE EXPERIMENTAL DEPLOYMENT FILES IF THEY WERE PREVIOUSLY ADDED
+If you separately applied the experimental patches, remove:
+- cloudflare/ (Worker proxy experiment)
+- cloudflare-pages/ (Pages proxy experiment)
+Do not remove any Laravel application directories.
