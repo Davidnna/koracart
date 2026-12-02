@@ -1,0 +1,88 @@
+KORACART HYBRID DEPLOYMENT PATCH v1.5
+
+PURPOSE
+- Keep the Laravel 12 / PHP 8.3 application on Render Free.
+- Keep the database on the user's existing TiDB Cloud Starter instance in AWS Tokyo.
+- Keep product/shop image storage on ImageKit.
+- Add a Cloudflare Worker edge proxy named "koracart".
+- Keep the product identity as KoraCart.
+
+FILES
+1. render.yaml
+   - Render service name is "koracart".
+   - Region is Singapore.
+   - APP_URL references the same Render service name.
+   - Only one Free Render web service is declared.
+   - No paid Render database, worker, cron job, or persistent disk is declared.
+
+2. cloudflare/koracart-worker.js
+   - Reverse-proxies browser requests to the Render Laravel origin.
+   - Forwards request bodies, cookies, query strings and headers.
+   - Adds conservative browser security headers.
+   - Caches only Vite build assets under /build/assets/.
+   - Does not cache customer pages, vendor/admin dashboards, carts, checkout,
+     payment endpoints, webhook requests or other dynamic content.
+   - Requires the KORACART_ORIGIN variable to be configured in Cloudflare.
+
+IMPORTANT DOMAIN NOTE
+The user has not yet identified a domain they own. Cloudflare's normal DNS
+proxy/CDN for a Render origin requires a domain controlled by the user and
+onboarded to Cloudflare. Without such a domain, deploy the Worker on the free
+workers.dev subdomain as an interim public edge endpoint. This provides a
+Cloudflare Worker proxy and selective asset caching, but it is NOT the same as
+using Cloudflare authoritative DNS for a custom domain.
+
+DEPLOYMENT ORDER
+A. Update the existing repository:
+   - Replace the repository-root render.yaml with this patch's render.yaml.
+   - Add cloudflare/koracart-worker.js.
+   - Commit and push the changes.
+
+B. Render:
+   - Create a Blueprint from Davidnna/koracart, branch main.
+   - Review that the only provisioned service is "koracart", region Singapore,
+     plan Free.
+   - Do not deploy until all sync:false environment variables are supplied.
+   - TiDB values: DB_HOST, DB_PORT=4000, DB_DATABASE=koracart,
+     DB_USERNAME and DB_PASSWORD. Keep TLS verification enabled.
+   - Supply a strong ADMIN_EMAIL and ADMIN_PASSWORD.
+   - Supply Paystack TEST public, secret and webhook signing keys.
+   - Supply ImageKit private key.
+   - Never commit or paste credentials into GitHub source files or chat.
+
+C. First Render deployment:
+   - Confirm the service's actual generated Render URL in its dashboard.
+   - Verify /up returns HTTP 200.
+   - Confirm migrations complete and tables exist in TiDB.
+   - Verify the seeded administrator can sign in.
+
+D. Cloudflare:
+   - Create a Worker named "koracart" and paste cloudflare/koracart-worker.js.
+   - Add a Worker environment variable KORACART_ORIGIN containing the exact
+     Render URL, e.g. https://koracart.onrender.com (use the actual URL shown).
+   - Deploy with the free workers.dev route enabled.
+   - Record the resulting public URL:
+       https://koracart.<account-subdomain>.workers.dev
+   - Set Render APP_URL to this public Worker URL and redeploy.
+   - Verify login, CSRF-protected forms, cart, checkout, payment redirects,
+     webhook callback and file uploads through the Worker URL.
+
+E. If the user confirms ownership of a custom domain:
+   - Add the domain to Cloudflare and change nameservers at its registrar.
+   - Use a Cloudflare Worker Custom Domain or a Render custom domain with
+     Cloudflare proxying, following the current provider instructions.
+   - Do not change registrar nameservers until the user confirms the domain
+     and understands that DNS hosting will move to Cloudflare.
+
+COST AND LIMITATIONS
+- Keep Render service plan Free, TiDB spending limit $0, ImageKit on free tier,
+  and Cloudflare Workers Free.
+- Render Free web services sleep after 15 minutes without inbound traffic,
+  may restart, and have ephemeral local storage. Persistent user data must
+  remain in TiDB and ImageKit.
+- Cloudflare Workers Free has usage limits (including 100,000 requests/day
+  and 10 ms CPU per invocation as of the current documentation).
+- This is a zero-subscription-cost academic demonstration architecture, not
+  an always-on production availability guarantee.
+- Paystack live transactions incur transaction fees. Use test mode for the
+  academic demonstration unless the user separately approves live payments.
