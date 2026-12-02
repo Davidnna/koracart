@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: koracart
+    name: koracart-api
     runtime: docker
     plan: free
     region: singapore
@@ -17,10 +17,7 @@ services:
       - key: APP_KEY
         generateValue: true
       - key: APP_URL
-        fromService:
-          name: koracart
-          type: web
-          envVarKey: RENDER_EXTERNAL_URL
+        sync: false
       - key: APP_TIMEZONE
         value: Africa/Lagos
       - key: LOG_CHANNEL
