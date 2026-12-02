@@ -27,8 +27,6 @@ services:
         value: stderr
       - key: LOG_LEVEL
         value: info
-      - key: PORT
-        value: "10000"
       - key: DB_CONNECTION
         value: mysql
       - key: DB_HOST
@@ -78,9 +76,19 @@ services:
       - key: PAYSTACK_CURRENCY
         value: NGN
       - key: MAIL_MAILER
-        value: log
+        value: smtp
+      - key: MAIL_SCHEME
+        value: smtp
+      - key: MAIL_HOST
+        value: smtp.gmail.com
+      - key: MAIL_PORT
+        value: "587"
+      - key: MAIL_USERNAME
+        value: kora.cart.ng@gmail.com
+      - key: MAIL_PASSWORD
+        sync: false
       - key: MAIL_FROM_ADDRESS
-        value: no-reply@koracart.local
+        value: kora.cart.ng@gmail.com
       - key: MAIL_FROM_NAME
         value: KoraCart
       - key: IMAGEKIT_PRIVATE_KEY

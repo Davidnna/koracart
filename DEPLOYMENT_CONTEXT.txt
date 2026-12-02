@@ -96,3 +96,24 @@ If you separately applied the experimental patches, remove:
 - cloudflare/ (Worker proxy experiment)
 - cloudflare-pages/ (Pages proxy experiment)
 Do not remove any Laravel application directories.
+
+EMAIL CONFIGURATION — GMAIL SMTP
+- Sender address: kora.cart.ng@gmail.com
+- Sender display name: KoraCart
+- MAIL_MAILER=smtp
+- MAIL_SCHEME=smtp
+- MAIL_HOST=smtp.gmail.com
+- MAIL_PORT=587 (Google SMTP with STARTTLS)
+- MAIL_USERNAME=kora.cart.ng@gmail.com
+- MAIL_PASSWORD must be added manually in Render as the Google App Password.
+  It is intentionally not included in this source package.
+- MAIL_FROM_ADDRESS=kora.cart.ng@gmail.com
+- MAIL_FROM_NAME=KoraCart
+- Do not set MAIL_URL or MAIL_ENCRYPTION for this configuration.
+- Never commit the Google App Password to GitHub.
+
+PORT DECISION
+- The explicit PORT environment variable has been removed from render.yaml.
+- Render supplies PORT=10000 by default for web services.
+- Keep Dockerfile EXPOSE 10000 and docker/entrypoint.sh dynamic PORT handling.
+- Do not remove PORT handling from the application container.
