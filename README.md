@@ -234,3 +234,48 @@ and resource-ownership rules.
 ### Email delivery on Render Free
 
 Render Free blocks outbound SMTP ports 25, 465 and 587. KoraCart therefore defaults to `MAIL_MAILER=array` and `MAIL_DELIVERY_ENABLED=false` until its HTTPS Google Apps Script relay is configured. This avoids attempting blocked SMTP connections and avoids writing password-reset links to application logs. The relay source and setup instructions are in `scripts/google-apps-script/Code.gs` and `DEPLOYMENT_CONTEXT.txt`. It uses the `kora.cart.ng@gmail.com` Google account without an App Password. Google consumer Apps Script MailApp currently allows 100 email recipients per day, so this is intended for low-volume project testing rather than a production-scale marketplace.
+
+
+## Production smoke testing (v2.3.1)
+
+KoraCart includes a read-only Playwright smoke suite for the deployed Render service. It does not create accounts, change products or orders, submit checkout forms, request withdrawals, update delivery statuses, or initiate Paystack transactions.
+
+### When it runs
+
+- Daily at 08:00 West Africa Time (07:00 UTC).
+- Manually after a Render deployment from GitHub Actions by selecting **KoraCart Production Smoke Tests** and choosing **Run workflow**. You may supply the deployed full commit SHA as an optional input; the workflow waits until Render reports that exact release before testing.
+
+The default production URL is `https://koracart.onrender.com`. If the production hostname changes, set the repository Actions variable `KORACART_PRODUCTION_URL`.
+
+The public `/health/release` endpoint returns only a status value and the current Render Git commit SHA. It lets a manually triggered run wait for the exact commit shown in Render's Deploys page. It does not expose application configuration or secrets. The smoke workflow is deliberately not triggered by `workflow_run`: Render is configured with `autoDeployTrigger: checksPass`, so a post-CI workflow that waits for deployment could itself be counted as a pending GitHub check and block the deploy.
+
+### Public checks
+
+The Playwright suite checks:
+- Laravel health and deployed release identity.
+- Homepage branding and navigation.
+- Product catalogue and a read-only search request.
+- Product detail and seller storefront pages when published products exist.
+- Login, registration and password recovery page rendering.
+- Guest redirection from customer, vendor, administrator and delivery-only routes.
+
+### Optional authenticated checks
+
+To test the read-only pages behind each role, create dedicated production test accounts and add the following as **GitHub Actions repository secrets** (not repository variables):
+
+| GitHub secret | Required account |
+|---|---|
+| `KORACART_SMOKE_CUSTOMER_EMAIL` / `KORACART_SMOKE_CUSTOMER_PASSWORD` | Active customer |
+| `KORACART_SMOKE_VENDOR_EMAIL` / `KORACART_SMOKE_VENDOR_PASSWORD` | Active, approved vendor with an active shop |
+| `KORACART_SMOKE_ADMIN_EMAIL` / `KORACART_SMOKE_ADMIN_PASSWORD` | Dedicated active administrator test account |
+| `KORACART_SMOKE_DELIVERY_EMAIL` / `KORACART_SMOKE_DELIVERY_PASSWORD` | Active delivery-personnel test account |
+
+Each role check is skipped when its credentials are not configured. These checks only sign in and open existing pages. They do not submit forms or alter production records. Use dedicated test accounts rather than personal or primary administrator accounts.
+
+### Payment and transactional limitations
+
+The production smoke suite deliberately does not create Paystack transactions or invoke the live webhook. Payment idempotency, webhook signatures, stock reservation, checkout splitting, shipment earnings and mail-relay signing remain covered by Laravel feature tests. A separate controlled Paystack test-mode transaction and delivery lifecycle test should be performed before accepting real customer payments.
+
+### Reading the report
+
+Open the GitHub Actions run named **KoraCart Production Smoke Tests**. The Playwright HTML report, traces and failure screenshots are uploaded as an artifact even when a test fails. A skipped authenticated test means the corresponding GitHub secrets have not been configured; it is not evidence that the role workflow passed.

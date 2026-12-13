@@ -1,7 +1,5 @@
 @extends('layouts.app')
-
 @section('title', 'Become a KoraCart seller')
-
 @section('content')
 <section class="dashboard-shell">
     <div class="container dashboard-layout">
@@ -12,7 +10,6 @@
             <a class="side-link" href="{{ route('vendor.application') }}">Application status</a>
             <a class="side-link" href="{{ route('storefront.home') }}">Back to marketplace</a>
         </aside>
-
         <div class="dashboard-content narrow-content">
             <div class="dashboard-title">
                 <div>
@@ -39,7 +36,6 @@
                         <p style="margin:6px 0 0">You may update your business information and submit a new application.</p>
                     </div>
                 @endif
-
                 <div class="form-panel">
                     <h2>Business information</h2>
                     <p>Provide accurate details so the KoraCart team can review your application.</p>

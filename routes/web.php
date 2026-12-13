@@ -14,6 +14,7 @@ use App\Http\Controllers\CustomerOrderController;
 use App\Http\Controllers\Delivery\DeliveryController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\ProductionHealthController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\Vendor\VendorController;
@@ -24,6 +25,7 @@ use App\Http\Controllers\Vendor\VendorShopController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [StorefrontController::class, 'home'])->name('storefront.home');
+Route::get('/health/release', ProductionHealthController::class)->name('health.release');
 Route::get('/shop', [StorefrontController::class, 'products'])->name('storefront.products');
 Route::get('/products/{slug}', [StorefrontController::class, 'product'])->name('storefront.product');
 Route::get('/stores/{slug}', [StorefrontController::class, 'shop'])->name('storefront.shop');

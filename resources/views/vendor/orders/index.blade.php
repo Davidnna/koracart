@@ -1,17 +1,13 @@
 @extends('layouts.app')
-
 @section('title', 'Vendor orders')
-
 @section('content')
 <section class="dashboard-shell">
     <div class="container dashboard-layout">
         @include('vendor.partials.sidebar', ['active' => 'orders'])
-
         <div class="dashboard-content">
             <div class="dashboard-title">
                 <div><span class="eyebrow">Order fulfilment</span><h1>Customer orders</h1><p class="muted">Review orders assigned to your shop and progress them through fulfilment.</p></div>
             </div>
-
             <div class="table-card">
                 <table class="data-table">
                     <thead><tr><th>Vendor order</th><th>Customer</th><th>Order date</th><th>Subtotal</th><th>Status</th><th></th></tr></thead>

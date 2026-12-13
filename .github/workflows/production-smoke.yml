@@ -1,0 +1,66 @@
+name: KoraCart Production Smoke Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: "Optional full Git commit SHA to wait for before testing"
+        required: false
+        type: string
+  schedule:
+    - cron: "0 7 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: koracart-production-smoke
+  cancel-in-progress: false
+
+jobs:
+  production-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      KORACART_BASE_URL: ${{ vars.KORACART_PRODUCTION_URL || 'https://koracart.onrender.com' }}
+      EXPECTED_COMMIT: ${{ inputs.expected_commit || '' }}
+      SMOKE_CUSTOMER_EMAIL: ${{ secrets.KORACART_SMOKE_CUSTOMER_EMAIL }}
+      SMOKE_CUSTOMER_PASSWORD: ${{ secrets.KORACART_SMOKE_CUSTOMER_PASSWORD }}
+      SMOKE_VENDOR_EMAIL: ${{ secrets.KORACART_SMOKE_VENDOR_EMAIL }}
+      SMOKE_VENDOR_PASSWORD: ${{ secrets.KORACART_SMOKE_VENDOR_PASSWORD }}
+      SMOKE_ADMIN_EMAIL: ${{ secrets.KORACART_SMOKE_ADMIN_EMAIL }}
+      SMOKE_ADMIN_PASSWORD: ${{ secrets.KORACART_SMOKE_ADMIN_PASSWORD }}
+      SMOKE_DELIVERY_EMAIL: ${{ secrets.KORACART_SMOKE_DELIVERY_EMAIL }}
+      SMOKE_DELIVERY_PASSWORD: ${{ secrets.KORACART_SMOKE_DELIVERY_PASSWORD }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pinned Playwright test dependency
+        run: npm install --no-package-lock --no-audit --no-fund
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Wait for the production service
+        run: node scripts/wait-for-production.mjs
+
+      - name: Run production smoke tests
+        run: npm run test:production-smoke
+
+      - name: Upload Playwright report and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: koracart-production-smoke-${{ github.run_number }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14

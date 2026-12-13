@@ -1,0 +1,14 @@
+{
+  "name": "koracart-production-smoke-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:production-smoke": "playwright test --config=playwright.config.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.55.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

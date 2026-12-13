@@ -278,3 +278,53 @@ Validation:
 - New automated tests cover the HTTPS Gmail relay request/signature and encrypted withdrawal bank details.
 - The source must pass GitHub Actions before deployment. The new tests have not yet been executed in this authoring environment because Composer dependencies and PDO SQLite are unavailable here.
 - composer.lock is still not present; dependency locking remains a separate task that requires Composer dependency resolution in CI.
+
+
+KORACART v2.3.1 — AUTOMATED PRODUCTION SMOKE TESTING
+Base: user-supplied KoraCart_v2.3.0_Production_Readiness.zip.
+
+Changes:
+- Added ProductionHealthController and GET /health/release, returning only
+  status and the Render-provided RENDER_GIT_COMMIT value.
+- Added app.release_commit to cached Laravel application configuration.
+- Added a feature test for the release health endpoint.
+- Added Playwright configuration and a read-only production smoke suite.
+- Added GitHub Actions workflow production-smoke.yml. It runs daily at 08:00 West Africa Time
+  or manually after a Render deployment.
+- A manual run can receive the deployed full commit SHA and waits for
+  /health/release to report that exact release before browser testing.
+- It deliberately does not use workflow_run because Render is configured
+  with autoDeployTrigger: checksPass; making the smoke workflow a check that
+  waits for deployment could create a deployment/check deadlock.
+- Public checks cover homepage, health, release identity, catalogue, search,
+  product/storefront pages when data exists, auth pages, and guest access
+  control.
+- Optional customer, approved vendor, admin and delivery role checks use
+  dedicated GitHub Actions secrets and are skipped when not configured.
+- All browser role checks are read-only. They do not mutate production
+  customer, product, order, payment, withdrawal or delivery records.
+- Playwright report, traces and screenshots are uploaded as a GitHub Actions
+  artifact for 14 days.
+- No Paystack transactions are initiated by production smoke tests.
+- Node dependency @playwright/test is pinned to 1.55.0. The workflow installs
+  it without committing node_modules or a generated package lock.
+- Production URL defaults to https://koracart.onrender.com and can be
+  overridden using the KORACART_PRODUCTION_URL repository variable.
+
+Validation boundary:
+- Static source, route-cache compatibility, PHP syntax, JavaScript syntax,
+  YAML/JSON and ZIP integrity checks are performed before release packaging.
+- The full Laravel and Playwright suites cannot be executed in this authoring
+  runtime because Composer/vendor dependencies and external npm/browser
+  downloads are unavailable. GitHub Actions must provide the authoritative
+  execution result.
+
+Packaging correction:
+- The supplied v2.3.0 ZIP omitted resources/views/vendor/* even though
+  controllers and feature tests referenced those templates. This was a
+  packaging exclusion error, not a deployment runtime patch.
+- Restored the ten vendor Blade views: application, application status,
+  dashboard, shop editor, product index/form, order index/detail, finance,
+  and shared Seller Centre sidebar.
+- Future packaging must exclude only the root Composer /vendor directory;
+  never exclude any nested directory named vendor.
