@@ -279,3 +279,10 @@ The production smoke suite deliberately does not create Paystack transactions or
 ### Reading the report
 
 Open the GitHub Actions run named **KoraCart Production Smoke Tests**. The Playwright HTML report, traces and failure screenshots are uploaded as an artifact even when a test fails. A skipped authenticated test means the corresponding GitHub secrets have not been configured; it is not evidence that the role workflow passed.
+
+### Production homepage link assertion
+
+The Playwright homepage smoke test validates the Explore products link by
+resolving its URL against the current page, checking that it is same-origin,
+and checking its `/shop` pathname. This accepts both relative links and
+absolute URLs generated from Laravel's `APP_URL`.

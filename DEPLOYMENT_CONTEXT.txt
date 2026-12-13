@@ -343,3 +343,18 @@ KORACART v2.3.2 — PLAYWRIGHT RUNNER COMPATIBILITY FIX
 - GitHub Actions must rerun the production smoke workflow to confirm the
   runner can install Chromium and execute the tests.
 
+KORACART v2.3.3 — PRODUCTION SMOKE URL ASSERTION FIX
+- Corrected the homepage navigation assertion in
+  tests/e2e/production-smoke.spec.js.
+- The previous assertion required the literal relative href `/shop`, but the
+  deployed Laravel APP_URL correctly rendered the absolute same-origin URL
+  `https://koracart.onrender.com/shop`.
+- The test now resolves the link with the standard URL constructor, verifies
+  that it remains on the current origin, and checks that its pathname is
+  `/shop`. Both relative and absolute same-origin hrefs are accepted.
+- No Laravel application routes, Blade templates, database data, Paystack
+  behavior, Render settings, or production records were changed.
+- The latest reported run had five passing tests, five skipped tests, and one
+  failed homepage assertion. The skipped cases were the no-products check
+  and four optional authenticated role checks without configured credentials.
+- GitHub Actions must rerun the production smoke workflow to confirm the fix.

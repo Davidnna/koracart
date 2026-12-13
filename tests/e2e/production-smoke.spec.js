@@ -24,7 +24,15 @@ test.describe('KoraCart production public pages', () => {
         expect(response?.status()).toBe(200);
         await expect(page).toHaveTitle(/KoraCart/i);
         await expect(page.getByRole('heading', { name: /Shop from multiple sellers/i })).toBeVisible();
-        await expect(page.getByRole('link', { name: /Explore products/i })).toHaveAttribute('href', '/shop');
+
+        // Laravel may render an absolute APP_URL-based href or a relative href.
+        // Validate the same-origin destination path rather than its string form.
+        const exploreProductsLink = page.getByRole('link', { name: /Explore products/i });
+        const exploreProductsHref = await exploreProductsLink.getAttribute('href');
+        expect(exploreProductsHref).toBeTruthy();
+        const exploreProductsUrl = new URL(exploreProductsHref, page.url());
+        expect(exploreProductsUrl.origin).toBe(new URL(page.url()).origin);
+        expect(exploreProductsUrl.pathname).toBe('/shop');
     });
 
     test('Laravel health endpoint is healthy', async ({ request }) => {
