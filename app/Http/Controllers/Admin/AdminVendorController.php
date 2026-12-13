@@ -7,6 +7,7 @@ use App\Models\VendorProfile;
 use App\Services\AuditService;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class AdminVendorController extends Controller
