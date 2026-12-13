@@ -29,7 +29,9 @@ const BASE_URL = process.env.KORACART_BASE_URL || 'http://127.0.0.1:8000';
 const WEBHOOK_SECRET = process.env.PAYSTACK_WEBHOOK_SECRET || 'local-functional-webhook-secret';
 
 async function signIn(page, credentials) {
-    await page.goto('/login');
+    // Wait for the document itself, not every stylesheet/image/font, before
+    // interacting with the login form. This is more reliable in CI.
+    await page.goto('/login', { waitUntil: 'domcontentloaded', timeout: 45_000 });
     const loginHeading = page.getByRole('heading', { name: 'Sign in to KoraCart' });
 
     // Reuse an existing authenticated session when the same role account is
@@ -50,9 +52,14 @@ async function makeContext(browser) {
     return context;
 }
 
-async function progressVendorOrder(page, credentials, vendorOrderNumber) {
-    await signIn(page, credentials);
-    await page.goto('/vendor/orders');
+async function progressVendorOrder(page, credentials, vendorOrderNumber, options = {}) {
+    // The applicant's browser context has remained authenticated since the
+    // application and approval steps. Reuse that session instead of visiting
+    // /login again (the authenticated login route redirects to the dashboard).
+    if (!options.reuseAuthenticatedSession) {
+        await signIn(page, credentials);
+    }
+    await page.goto('/vendor/orders', { waitUntil: 'domcontentloaded' });
 
     const row = page.locator('.data-table tbody tr').filter({ hasText: vendorOrderNumber });
     await expect(row, `Vendor order ${vendorOrderNumber} should appear in the seller's order list`).toBeVisible();
@@ -108,11 +115,10 @@ async function completeAssignedShipments(deliveryPage) {
 }
 
 test.describe('KoraCart isolated full functional acceptance', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.route('https://**/*', (route) => route.abort());
-    });
-
     test('customer registration creates an authenticated customer account', async ({ page }) => {
+        // This test uses Playwright's page fixture. The full lifecycle test
+        // creates and manages its own five isolated browser contexts below.
+        await page.route('https://**/*', (route) => route.abort());
         const unique = Date.now();
         const email = `qa-registration-${unique}@koracart.test`;
 
@@ -333,7 +339,11 @@ test.describe('KoraCart isolated full functional acceptance', () => {
             await expect(customerPage.getByRole('heading', { name: /Notifications/i })).toBeVisible();
 
             // 6. Both sellers fulfil their own vendor orders.
-            await progressVendorOrder(vendorPage, QA.vendor, qaVendorOrderNumber);
+            // QA.vendor is already signed in from the application/approval and
+            // product-management steps. The demo seller has its own fresh context.
+            await progressVendorOrder(vendorPage, QA.vendor, qaVendorOrderNumber, {
+                reuseAuthenticatedSession: true,
+            });
             await progressVendorOrder(demoVendorPage, QA.demoVendor, demoVendorOrderNumber);
 
             // 7. Administrator assigns both shipments to the QA delivery account.

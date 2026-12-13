@@ -323,3 +323,22 @@ The suite is run automatically by GitHub Actions as part of **KoraCart CI**. Ope
 
 The test-only seeder `FunctionalTestSeeder` is intended solely for the isolated CI database. Do not run it against the production database. The QA passwords are test-only values and must never be reused for real accounts.
 
+### Isolated browser functional acceptance tests
+
+The GitHub Actions `browser-functional-tests` job runs the Playwright suite
+against a fresh SQLite database and local Laravel server. It uses a local
+Paystack simulator; it does not call Paystack or use production records. Each
+role runs in a separate browser context. The QA vendor who applies for and
+receives approval retains the same authenticated browser session throughout
+the lifecycle test; the existing demo seller, customer, administrator and
+delivery user use their own contexts. The suite can be run with:
+
+```bash
+npm install
+npx playwright install chromium
+npm run test:functional-e2e
+```
+
+The CI workflow provisions PHP dependencies, SQLite, Chromium and the local
+fake gateway automatically. Do not run `FunctionalTestSeeder` against the
+production database.

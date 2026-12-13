@@ -370,3 +370,28 @@ KORACART v2.4.0 — ISOLATED FULL BROWSER FUNCTIONAL ACCEPTANCE
 - Validation performed during package preparation: PHP syntax lint for 134 PHP files; Node syntax checks for the fake gateway, functional spec and Playwright config; YAML parsing for both CI jobs; source/archive structure checks. Full Laravel PHPUnit and Playwright execution were not possible in this build environment because Composer, PDO SQLite and Playwright browser binaries were unavailable. GitHub Actions must execute the full suite before deployment.
 - The local Paystack simulator verifies KoraCart's integration flow but does not certify live Paystack credentials or production webhook delivery. A separately controlled Paystack test-mode acceptance check remains necessary before commercial launch.
 
+KORACART v2.4.1 — FUNCTIONAL E2E SESSION REUSE AND NAVIGATION FIX
+- The CI report showed the customer registration test passing and the full
+  marketplace lifecycle timing out at progressVendorOrder() when it attempted
+  to navigate an already-authenticated QA vendor browser context to /login.
+- The QA vendor had authenticated earlier to apply for a shop, then remained
+  signed in while the administrator approved the application and the vendor
+  created a product. The second login navigation was redundant and triggered
+  an unnecessary authenticated-login redirect.
+- progressVendorOrder() now accepts an explicit reuseAuthenticatedSession
+  option. The QA applicant/vendor context reuses its existing authenticated
+  session. The independent demo-vendor context still signs in normally.
+- signIn() now waits for DOMContentLoaded rather than the full load event,
+  avoiding delays caused by non-essential page resources in CI.
+- Removed the unused default Playwright page fixture from the full lifecycle
+  test. External-resource blocking is scoped to the registration test and to
+  each explicitly created role context, avoiding an unnecessary sixth page.
+- The Playwright functional navigation timeout is increased from 30 to 45
+  seconds as a secondary safeguard. The overall test timeout remains 300s.
+- Customer, QA vendor, demo vendor, administrator and delivery personnel
+  continue to use separate browser contexts and separate session cookies.
+- No application controllers, routes, database migrations, payment services,
+  production settings, or real customer data are changed.
+- Static JavaScript and source checks are performed during packaging. The
+  authoritative functional E2E result must be confirmed by GitHub Actions.
+
