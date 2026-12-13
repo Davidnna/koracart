@@ -237,3 +237,13 @@ No route middleware has been weakened. No database migration or production
 customer data changes are required. PHPUnit must be rerun in GitHub Actions;
 Composer dependencies and PDO SQLite are not available in this build runtime.
 
+VERSION 2.2.2 — VENDOR FINANCE HTML ENTITY FIX
+- Restored all ten vendor Blade views in the complete source archive.
+- Corrected the finance page heading and Seller Centre sidebar label to use
+  the HTML entity &amp; for a valid rendered ampersand.
+- The existing VendorPortalViewsTest assertion remains unchanged; this fixes
+  the actual HTML output rather than weakening the test.
+- This change addresses the reported failure where the finance route returned
+  HTTP 200 but assertSee could not find the escaped string.
+- Full PHPUnit execution still requires GitHub Actions; no passing test result
+  is claimed until CI confirms it.

@@ -9,7 +9,7 @@
 
         <div class="dashboard-content">
             <div class="dashboard-title">
-                <div><span class="eyebrow">Seller finances</span><h1>Earnings & withdrawals</h1><p class="muted">Review your wallet ledger and submit a withdrawal request.</p></div>
+                <div><span class="eyebrow">Seller finances</span><h1>Earnings &amp; withdrawals</h1><p class="muted">Review your wallet ledger and submit a withdrawal request.</p></div>
             </div>
 
             <div class="stats-grid">
