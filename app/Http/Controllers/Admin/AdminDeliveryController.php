@@ -37,7 +37,10 @@ class AdminDeliveryController extends Controller
     public function assign(Request $request, VendorOrder $vendorOrder, ShipmentService $shipments)
     {
         $data = $request->validate(['delivery_person_id' => ['required', 'exists:users,id']]);
-        $person = User::whereKey($data['delivery_person_id'])->whereHas('roles', fn ($q) => $q->where('slug', 'delivery'))->firstOrFail();
+        $person = User::whereKey($data['delivery_person_id'])
+            ->where('is_active', true)
+            ->whereHas('roles', fn ($q) => $q->where('slug', 'delivery'))
+            ->firstOrFail();
         $shipments->assign($vendorOrder, $person, $request->user());
         return back()->with('success', 'Delivery personnel assigned successfully.');
     }

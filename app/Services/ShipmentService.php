@@ -18,6 +18,12 @@ class ShipmentService
 
     public function assign(VendorOrder $vendorOrder, User $deliveryPerson, User $admin): Shipment
     {
+        if (!$deliveryPerson->is_active || !$deliveryPerson->hasRole('delivery')) {
+            throw ValidationException::withMessages([
+                'delivery_person_id' => 'Only active delivery personnel can be assigned to a shipment.',
+            ]);
+        }
+
         return DB::transaction(function () use ($vendorOrder, $deliveryPerson, $admin) {
             $vendorOrder = VendorOrder::with('order')->lockForUpdate()->findOrFail($vendorOrder->id);
             if (!in_array($vendorOrder->status, ['ready_for_dispatch', 'dispatched'], true)) {

@@ -193,6 +193,39 @@ php artisan test
 
 The test suite covers storefront access, customer registration and role assignment, protected dashboards, vendor product ownership, customer order privacy, splitting a combined checkout into vendor-specific orders, payment idempotency, Paystack webhook signatures, shipment earnings, ImageKit media handling, free-hosting reservation expiry, and seller-portal page rendering. Enable `pdo_sqlite` for the in-memory test database or use a dedicated test database; never point automated tests at production data.
 
+
+## Production hardening (v2.5.0)
+
+The production-readiness pass added the following safeguards:
+
+- Vendor approval and rejection now run inside database transactions with row locks. Only pending applications can be approved or rejected; an already-approved seller cannot be rejected through the pending-application action.
+- Delivery assignment now requires an active account with the delivery role. The check is enforced in both the administrator controller and the shipment service, so direct service calls cannot bypass it. Inactive couriers are disabled in the assignment selector.
+- Paystack verification now requires the gateway response reference to exactly match the reference stored for the payment. A mismatch is flagged for manual review and does not settle the order or deduct stock.
+- The Google Apps Script relay now requires an HTTPS deployment URL, an exact Apps Script `/exec` path, a 32-character minimum shared secret, and an HTTPS redirect to Google's ContentService host only.
+- Added baseline browser security headers and rate limiting for password-reset token submission.
+- Added regression tests for vendor state transitions, inactive courier assignment, Paystack reference mismatch, and relay URL/redirect validation.
+
+These are source-level hardening changes. They do not prove that Render environment secrets, live Paystack keys, the deployed Google Apps Script project, ImageKit credentials, or TiDB backups are configured correctly. Those remain release checks.
+
+## Reproducible Composer dependencies
+
+The v2.5.0 source still has no committed `composer.lock`. The `composer.json` constraints allow Composer to resolve newer compatible dependency versions on later builds, so builds are not yet fully reproducible. Run **Generate Composer Lockfile** from GitHub Actions, download the `koracart-composer-lockfile` artifact, place `composer.lock` in the repository root, and commit it. Once committed, both GitHub Actions and the Render Docker build will install the exact locked dependency versions. Do not run `composer update` for routine deployments.
+
+## Production release gates
+
+KoraCart v2.5.0 remains a low-volume academic demonstration deployment, not a commercial production approval. Before accepting real customers and live payments:
+
+1. Complete a real Paystack test-mode transaction on the deployed Render service and confirm the callback, webhook signature, transaction reference, amount, currency, order status and stock deduction. Do not share secret keys in chat or Git.
+2. Deploy the included `scripts/google-apps-script/Code.gs` relay from `kora.cart.ng@gmail.com`, then enable it in Render. The Render Blueprint intentionally keeps outbound email disabled until this is done.
+3. Perform a real ImageKit upload, replacement and deletion using the Render-configured private key.
+4. Configure and test a TiDB backup/export and a restore into a separate database. Preserve the Laravel `APP_KEY`; it is required to decrypt vendor bank details stored by the withdrawal encryption migration.
+5. Review Render, TiDB and ImageKit usage and limits. Render Free has no uptime SLA and is explicitly positioned for testing/hobby projects rather than production workloads.
+6. Decide whether to add a durable queue worker or payment-reconciliation mechanism. Render Free currently uses the synchronous queue and schedules webhook verification after the HTTP response; if that post-response job fails due to a transient Paystack/API or database error, Laravel's normal durable queue retry mechanism is not available on this service plan.
+7. Keep vendor payouts manual unless a separate Paystack Transfers integration is implemented and tested. The current administrator “Mark paid” action records a manual bank payment in the ledger; it does not initiate a bank transfer.
+8. Consider email verification and multi-factor authentication for administrator accounts before commercial launch.
+
+The production URL could not be independently reached from the audit execution environment, and production credentials are intentionally not available to the audit. Consequently, live service checks are marked **not externally verified**, not passed.
+
 ## Project structure
 
 - `app/Models` — Eloquent models and relationships.

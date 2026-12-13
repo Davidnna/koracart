@@ -1,0 +1,100 @@
+KORACART v2.5.0 — PRODUCTION READINESS AUDIT
+Audit basis: KoraCart v2.4.1 source archive and the reported successful GitHub Actions functional E2E run.
+Audit date: 13 December 2026.
+
+EXECUTIVE VERDICT
+The codebase is suitable for an academic demonstration and controlled, low-volume testing. It is NOT yet approved for commercial production or unrestricted live customer payments. Several important source-level controls have been strengthened in v2.5.0, but external service configuration and operational resilience remain unverified.
+
+A. SOURCE-LEVEL FINDINGS AND CORRECTIONS
+
+1. Vendor application state integrity — FIXED IN v2.5.0
+The administrator rejection action previously accepted any vendor profile state. Rejecting an already-approved vendor could leave the vendor role and active shop in place while changing the profile status. Approval/rejection now run in transactions with row locks, and rejection is restricted to pending applications.
+
+2. Delivery personnel eligibility — FIXED IN v2.5.0
+The assignment endpoint previously checked the delivery role but not account activation. Inactive delivery accounts can no longer be assigned, and the service itself repeats the active-account and role checks.
+
+3. Paystack reference integrity — FIXED IN v2.5.0
+Verification already checked transaction status, amount and currency. It did not compare the gateway's returned data.reference with the locally stored reference. It now requires an exact match. A mismatch is flagged for manual review and cannot trigger inventory deduction or order settlement.
+
+4. Paystack webhook signature — SOURCE REVIEW PASSED
+The code verifies the raw request body, current timestamped Paystack-Signature HMAC-SHA512 format, a five-minute timestamp window, key-rotation signatures and the legacy X-Paystack-Signature fallback. This matches Paystack's current published signature guidance. Live webhook delivery and the actual Render secret values have not been tested.
+
+5. Email delivery — DISABLED UNTIL CONFIGURED
+The Render Blueprint currently sets MAIL_MAILER=array and MAIL_DELIVERY_ENABLED=false. Password-reset and notification email are therefore not delivered in the current default deployment. Render Free blocks outbound SMTP ports 25, 465 and 587. The source contains a custom HTTPS Google Apps Script transport, but the prior package did not include the Apps Script server-side Code.gs source. v2.5.0 now includes it, with HMAC-SHA256 authentication, a five-minute timestamp window, nonce replay protection and recipient quota checks. It still must be deployed from kora.cart.ng@gmail.com and configured in Render.
+
+Google currently documents a consumer-account Apps Script MailApp quota of 100 recipients per day. This is suitable only for low-volume demonstration and testing; quotas may change.
+
+6. ImageKit — SOURCE REVIEW PASSED; LIVE TEST NOT PERFORMED
+ImageKit upload uses HTTPS and HTTP Basic authentication with the private API key as the username, which matches ImageKit's API documentation. File uploads are validated as images and size-limited by the Laravel controllers. Upload, replacement and deletion logic has mocked feature-test coverage. The actual Render IMAGEKIT_PRIVATE_KEY and a real remote upload were not available to this audit.
+
+7. Sensitive bank details — SOURCE REVIEW PASSED; KEY MANAGEMENT REQUIRED
+A migration encrypts withdrawal account name and number using Laravel Crypt and masks the plaintext columns. The Laravel APP_KEY must remain stable and be backed up securely. Losing or changing it can make existing encrypted bank details unreadable. A TiDB backup and restore exercise is still outstanding.
+
+8. Browser/application security — PARTIALLY HARDENED
+Authentication uses Laravel password hashing, session regeneration, encrypted database sessions, CSRF protection (except the Paystack webhook), role middleware, ownership checks and login/registration/password-reset throttling. v2.5.0 adds baseline security response headers and throttles password-reset token submission. Email verification and administrator multi-factor authentication are not implemented and should be considered before commercial launch.
+
+9. Composer dependency reproducibility — OPEN
+composer.lock is absent. Composer can resolve newer compatible dependencies on subsequent builds, so the same source commit may not always produce identical dependency versions. v2.5.0 includes a manual GitHub Actions workflow to generate composer.lock as an artifact. The repository owner must download and commit that file.
+
+B. DEPLOYMENT AND OPERATIONS
+
+1. Render Free — NOT PRODUCTION-GRADE
+The current Render Blueprint uses a Free web service. Render's current documentation states that Free web services are intended for testing/hobby projects and not production applications. They spin down after 15 minutes without inbound traffic, may take about a minute to wake, have ephemeral filesystems and do not provide persistent disks, background workers or cron jobs. The external TiDB database and ImageKit media service protect primary data/media from Render filesystem loss, but do not create an uptime guarantee.
+
+2. Database placement
+The configured Render region is Singapore; the user's TiDB instance was selected in Tokyo. Cross-region database round trips can increase request latency. If the providers offer a suitable common region, colocating the app and database should be evaluated. No live latency measurement was available.
+
+3. Backups
+No automated database backup/restore workflow is implemented in this repository. Configure TiDB export/backup and prove a restore into a separate database before relying on the service for real orders.
+
+4. Queue and webhook retry reliability — OPEN HIGH PRIORITY
+Render uses QUEUE_CONNECTION=sync and the application schedules Paystack verification after sending the webhook response. This avoids a paid worker and keeps webhook acknowledgement fast, but it does not provide the durable retry behavior of a database/Redis queue worker if the post-response job fails after Paystack has received HTTP 200. For commercial payments, use a durable worker or implement and test a reconciliation mechanism for pending payments.
+
+5. Vendor payouts — MANUAL
+The vendor wallet records credits after delivery confirmation. Administrator “Mark paid” creates a debit ledger entry and marks the withdrawal as paid; it does not initiate a bank transfer. A real disbursement integration would be a separate Paystack Transfers feature and needs its own authorization, webhook and reconciliation tests.
+
+C. TEST EVIDENCE
+
+Reported by the user:
+- Laravel CI and production smoke test workflows passed in earlier runs.
+- The v2.4.1 isolated functional browser workflow passed, including customer registration and a simulated multi-vendor purchase, simulated payment verification/webhook, vendor fulfilment, delivery updates, customer tracking/review and manual withdrawal settlement.
+
+What those tests do NOT establish:
+- They do not use live Paystack credentials or move real money.
+- They do not send email through the real Google Apps Script relay.
+- They do not upload files to the live ImageKit account.
+- They do not prove TiDB backup/restore or production uptime.
+
+Audit execution limits:
+- The live Render URL could not be resolved from this audit environment.
+- Render, TiDB, Paystack, Gmail/Apps Script and ImageKit secret values are not accessible to this audit and must not be shared in chat.
+- PHPUnit/Playwright could not be re-run here because Composer dependencies and PDO database drivers are not installed in the authoring environment. GitHub Actions is the authoritative test runner for the updated package.
+
+D. REQUIRED RELEASE GATES
+
+P0 — before any live payment:
+1. Push v2.5.0 and obtain green Laravel CI and browser functional E2E jobs.
+2. Generate, download and commit composer.lock.
+3. Verify the Render environment variable names are present without disclosing their values. Confirm APP_ENV=production, APP_DEBUG=false, APP_KEY stable, TiDB TLS enabled, and the correct Paystack test/live key mode.
+4. Perform a Paystack test-mode payment on the deployed site. Confirm callback, webhook, exact reference, amount, NGN currency, payment status and one-time stock deduction.
+5. Confirm the Paystack dashboard webhook URL is https://koracart.onrender.com/payments/paystack/webhook and test a signed event.
+6. Deploy the Google Apps Script relay and send a password-reset email and one order notification. Until then, keep MAIL_DELIVERY_ENABLED=false.
+7. Upload, replace and delete a product image through the live vendor portal. Confirm the ImageKit URL and file ID are stored correctly.
+8. Export the TiDB database and restore the export into a separate database. Store APP_KEY separately and securely.
+
+P1 — before commercial use:
+9. Replace Render Free with a production-suitable plan and durable queue worker/reconciliation process.
+10. Configure database backups, monitoring, incident alerts and a tested recovery procedure.
+11. Implement and test administrator MFA and consider customer/vendor email verification.
+12. Decide whether vendor withdrawals remain manual or require a Paystack Transfers integration.
+13. Review applicable Nigerian consumer protection, tax, privacy and payment obligations with qualified advisers before commercial operation.
+
+OFFICIAL REFERENCES
+Paystack webhook signatures: https://paystack.com/docs/payments/webhooks/
+Paystack transaction verification: https://paystack.com/docs/payments/verify-payments/
+Render free service limitations: https://render.com/docs/free
+Render environment variables: https://render.com/docs/environment-variables
+ImageKit API key authentication: https://imagekit.io/docs/api-keys
+Google Apps Script web apps: https://developers.google.com/apps-script/guides/web
+Google Apps Script quotas: https://developers.google.com/apps-script/guides/services/quotas
+Google Apps Script MailApp: https://developers.google.com/apps-script/reference/mail/mail-app

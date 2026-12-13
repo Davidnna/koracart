@@ -73,7 +73,14 @@ class PaymentService
     public function verify(string $reference): Payment
     {
         $payment = Payment::where('reference', $reference)->firstOrFail();
-        if ($payment->status === 'success' || $payment->status === 'late_success') {
+        if (in_array($payment->status, [
+            'success',
+            'late_success',
+            'duplicate_success',
+            'inventory_review',
+            'amount_mismatch',
+            'reference_mismatch',
+        ], true)) {
             return $payment;
         }
 
@@ -94,6 +101,30 @@ class PaymentService
         }
 
         $data = $response->json('data', []);
+        $gatewayReference = (string) ($data['reference'] ?? '');
+        if ($gatewayReference === '' || !hash_equals($payment->reference, $gatewayReference)) {
+            $payment->update([
+                'status' => 'reference_mismatch',
+                'response_payload' => [
+                    'requested_reference' => $payment->reference,
+                    'gateway_reference' => $gatewayReference ?: null,
+                    'status' => $data['status'] ?? null,
+                ],
+            ]);
+            $payment->order()->update(['payment_status' => 'review_required']);
+            User::whereHas('roles', fn ($query) => $query->where('slug', 'admin'))->get()->each(
+                fn ($admin) => $this->notifications->send(
+                    $admin,
+                    'payment_reference_mismatch',
+                    'Payment reference mismatch',
+                    'A Paystack verification returned a different transaction reference for '.$payment->reference.'. Manual review is required.',
+                    ['payment_id' => $payment->id]
+                )
+            );
+
+            return $payment->fresh();
+        }
+
         if (($data['status'] ?? null) !== 'success') {
             $payment->update(['status' => 'failed', 'response_payload' => ['reference' => $reference, 'status' => $data['status'] ?? null, 'message' => $data['gateway_response'] ?? null]]);
             return $payment->fresh();
@@ -103,7 +134,7 @@ class PaymentService
             $payment->update(['status' => 'amount_mismatch', 'response_payload' => ['reference' => $reference, 'amount' => $data['amount'] ?? null, 'currency' => $data['currency'] ?? null, 'status' => $data['status'] ?? null]]);
             $payment->order()->update(['payment_status' => 'review_required']);
             User::whereHas('roles', fn ($query) => $query->where('slug', 'admin'))->get()->each(fn ($admin) => $this->notifications->send($admin, 'payment_mismatch', 'Payment amount mismatch', 'A Paystack verification did not match the order amount for '.$reference.'.', ['payment_id' => $payment->id]));
-            throw new RuntimeException('The verified payment amount or currency does not match the order. The transaction has been flagged for review.');
+            return $payment->fresh();
         }
 
         $safePayload = [

@@ -19,7 +19,7 @@ class PaymentController extends Controller
             $order = Order::findOrFail($payment->order_id);
             if ($payment->status === 'success') return redirect()->route('orders.show', $order)->with('success', 'Payment confirmed. Your order is being processed.');
             if ($payment->status === 'late_success') return redirect()->route('orders.show', $order)->with('error', 'Payment was received after the stock reservation expired. Your transaction has been flagged for review.');
-            if (in_array($payment->status, ['duplicate_success', 'inventory_review'], true)) return redirect()->route('orders.show', $order)->with('error', 'The payment has been flagged for manual review. Do not make another payment for this order.');
+            if (in_array($payment->status, ['duplicate_success', 'inventory_review', 'amount_mismatch', 'reference_mismatch'], true)) return redirect()->route('orders.show', $order)->with('error', 'The payment has been flagged for manual review. Do not make another payment for this order.');
             return redirect()->route('orders.show', $order)->with('error', 'Payment was not confirmed. You may retry payment while the order reservation remains active.');
         } catch (RuntimeException $exception) {
             return redirect()->route('storefront.home')->with('error', $exception->getMessage());

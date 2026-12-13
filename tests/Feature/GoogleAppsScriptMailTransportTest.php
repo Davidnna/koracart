@@ -63,6 +63,31 @@ class GoogleAppsScriptMailTransportTest extends TestCase
         );
     }
 
+    public function test_insecure_http_relay_endpoint_is_rejected_before_transmission(): void
+    {
+        config(['mail.mailers.google_apps_script.endpoint' => 'http://script.google.com/macros/s/test-deployment/exec']);
+        Http::fake();
+
+        $this->expectException(\Symfony\Component\Mailer\Exception\TransportException::class);
+        Mail::mailer('google_apps_script')->raw('Test body', function ($mail): void {
+            $mail->to('buyer@example.test')->subject('Test');
+        });
+    }
+
+    public function test_untrusted_redirect_host_is_rejected(): void
+    {
+        Http::fake([
+            'script.google.com/macros/s/test-deployment/exec' => Http::response('', 302, [
+                'Location' => 'https://attacker.example/collect',
+            ]),
+        ]);
+
+        $this->expectException(\Symfony\Component\Mailer\Exception\TransportException::class);
+        Mail::mailer('google_apps_script')->raw('Test body', function ($mail): void {
+            $mail->to('buyer@example.test')->subject('Test');
+        });
+    }
+
     public function test_mail_relay_rejection_is_reported_as_a_transport_failure(): void
     {
         Http::fake([

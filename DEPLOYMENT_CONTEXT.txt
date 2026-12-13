@@ -395,3 +395,82 @@ KORACART v2.4.1 — FUNCTIONAL E2E SESSION REUSE AND NAVIGATION FIX
 - Static JavaScript and source checks are performed during packaging. The
   authoritative functional E2E result must be confirmed by GitHub Actions.
 
+KORACART v2.5.0 — PRODUCTION READINESS HARDENING
+Baseline: v2.4.1_Functional_E2E_Session_Fix.zip.
+
+Source corrections:
+- Admin vendor approval and rejection now use database transactions and row
+  locks. Rejection is restricted to pending applications; previously the
+  reject endpoint could change an approved profile to rejected while leaving
+  its vendor role and active shop in place.
+- Delivery assignment now requires an active user with the delivery role in
+  both the HTTP controller and ShipmentService. Inactive couriers are disabled
+  in the administrator assignment selector.
+- Paystack verification now checks that data.reference exactly matches the
+  locally stored payment reference. A mismatch sets payment status to
+  reference_mismatch, marks the order review_required, alerts administrators,
+  and does not settle the order or deduct inventory.
+- Paystack reference_mismatch and other manual-review states are idempotent;
+  repeated callback/webhook verification does not repeatedly settle or alert.
+- The Google Apps Script transport requires HTTPS, the expected Apps Script
+  /macros/s/{deployment}/exec path, a shared secret of at least 32 characters,
+  and HTTPS redirects only to script.googleusercontent.com.
+- Added a complete Google Apps Script Code.gs relay implementation matching
+  the PHP HMAC envelope, five-minute timestamp check, nonce replay cache,
+  recipient-count and daily-quota checks, and MailApp delivery.
+- Added baseline security headers and throttling to password-reset token
+  submission.
+- Added regression tests for approved-vendor rejection protection, pending
+  vendor rejection, inactive delivery assignment, service-level delivery
+  assignment protection, Paystack reference mismatch, secure mail endpoint,
+  trusted redirect host, and security headers.
+- Added a manual GitHub Actions workflow to generate a Composer lockfile.
+
+Validation performed in the available authoring environment:
+- PHP syntax lint for every PHP source/test file.
+- Node syntax check for Playwright files and the Apps Script source (copied to
+  a temporary .js file for parser validation).
+- YAML parsing for all GitHub Actions workflows and render.yaml.
+- Static checks for controller view references, Blade includes, named routes,
+  archive contents, and secret-file exclusion.
+- ZIP archive integrity check.
+- PHPUnit and Playwright were not executed in this environment because the
+  runtime has no Composer dependencies and no PDO database drivers. GitHub
+  Actions must execute the updated suites before deployment.
+
+Outstanding production release risks:
+- No composer.lock is committed. Run the Generate Composer Lockfile workflow,
+  download its artifact, add composer.lock to the repository root, and commit.
+- Render Blueprint sets MAIL_MAILER=array and MAIL_DELIVERY_ENABLED=false.
+  Email/password reset is intentionally disabled until the included Apps
+  Script relay is deployed and its URL/secret are configured in Render.
+- No live Paystack test-mode transaction or webhook was performed by this
+  audit. The full browser E2E suite uses the local fake Paystack simulator.
+- No live ImageKit upload/replacement/deletion was performed by this audit.
+- TiDB backup/export and restore have not been demonstrated. Preserve APP_KEY
+  because vendor bank details are encrypted with Laravel Crypt.
+- Render Free has an ephemeral filesystem, spins down after inactivity, has
+  no persistent disk/worker/cron service and is documented by Render as not
+  intended for production applications. External TiDB and ImageKit mitigate
+  data-file loss, but do not provide an uptime guarantee.
+- Render runs QUEUE_CONNECTION=sync and dispatches payment verification after
+  the webhook response. A failure after acknowledgement is not backed by a
+  durable Laravel queue retry on this hosting plan. A paid worker or durable
+  reconciliation mechanism is required for robust payment operations.
+- Vendor withdrawal “Mark paid” records a manual payout in the ledger; it does
+  not initiate a Paystack transfer.
+- No live production URL or provider credentials were accessible to this
+  source audit. Live provider configuration is marked not externally verified.
+
+Suggested v2.5.0 commit message:
+fix(security): harden vendor, delivery, payment and mail workflows
+
+- Make vendor approval and rejection atomic and state-safe
+- Prevent inactive delivery personnel from receiving shipments
+- Verify Paystack transaction references before settlement
+- Require HTTPS for the Google Apps Script mail relay
+- Add secure Gmail relay Apps Script source and setup guidance
+- Add baseline security headers and password reset throttling
+- Add production hardening regression tests
+- Add Composer lockfile generation workflow and audit documentation
+

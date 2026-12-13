@@ -26,10 +26,20 @@ class GoogleAppsScriptTransport extends AbstractTransport
             throw new TransportException('Google Apps Script email relay is not configured.');
         }
 
+        $scheme = parse_url($this->endpoint, PHP_URL_SCHEME);
         $host = parse_url($this->endpoint, PHP_URL_HOST);
         $path = parse_url($this->endpoint, PHP_URL_PATH) ?: '';
-        if ($host !== 'script.google.com' || !str_starts_with($path, '/macros/s/')) {
-            throw new TransportException('The Google Apps Script endpoint is not a recognised deployment URL.');
+        $port = parse_url($this->endpoint, PHP_URL_PORT);
+        $user = parse_url($this->endpoint, PHP_URL_USER);
+        if (
+            $scheme !== 'https'
+            || $host !== 'script.google.com'
+            || $port !== null
+            || $user !== null
+            || !preg_match('#^/macros/s/[^/]+/exec$#D', $path)
+            || strlen($this->secret) < 32
+        ) {
+            throw new TransportException('The Google Apps Script endpoint or relay secret is not configured securely.');
         }
 
         $email = MessageConverter::toEmail($message->getOriginalMessage());
@@ -92,8 +102,17 @@ class GoogleAppsScriptTransport extends AbstractTransport
 
             if (in_array($response->status(), [301, 302, 303, 307, 308], true)) {
                 $location = $response->header('Location');
+                $redirectScheme = $location ? parse_url($location, PHP_URL_SCHEME) : null;
                 $redirectHost = $location ? parse_url($location, PHP_URL_HOST) : null;
-                if (!$location || $redirectHost !== 'script.googleusercontent.com') {
+                $redirectPort = $location ? parse_url($location, PHP_URL_PORT) : null;
+                $redirectUser = $location ? parse_url($location, PHP_URL_USER) : null;
+                if (
+                    !$location
+                    || $redirectScheme !== 'https'
+                    || $redirectHost !== 'script.googleusercontent.com'
+                    || $redirectPort !== null
+                    || $redirectUser !== null
+                ) {
                     throw new TransportException('Google Apps Script returned an unexpected redirect.');
                 }
 
@@ -115,6 +134,8 @@ class GoogleAppsScriptTransport extends AbstractTransport
             }
 
             $response->throw();
+        } catch (TransportException $exception) {
+            throw $exception;
         } catch (Throwable $exception) {
             throw new TransportException('KoraCart could not reach the Google Apps Script email relay.', 0, $exception);
         }

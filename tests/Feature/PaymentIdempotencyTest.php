@@ -28,10 +28,13 @@ class PaymentIdempotencyTest extends TestCase
         config(['services.paystack.secret_key' => 'sk_test_example', 'services.paystack.payment_url' => 'https://api.paystack.co']);
         config(['mail.default' => 'array']);
 
-        Http::fake(fn () => Http::response([
-            'status' => true,
-            'data' => ['id' => 123456, 'status' => 'success', 'amount' => 100000, 'currency' => 'NGN', 'channel' => 'card', 'paid_at' => now()->toISOString()],
-        ], 200));
+        Http::fake(function ($request) {
+            $reference = basename(parse_url($request->url(), PHP_URL_PATH));
+            return Http::response([
+                'status' => true,
+                'data' => ['id' => 123456, 'reference' => $reference, 'status' => 'success', 'amount' => 100000, 'currency' => 'NGN', 'channel' => 'card', 'paid_at' => now()->toISOString()],
+            ], 200);
+        });
 
         $customer = User::create(['name' => 'Buyer', 'email' => 'buyer@example.test', 'password' => 'StrongPass123']);
         $customer->assignRole('customer');
