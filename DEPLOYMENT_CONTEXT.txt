@@ -358,3 +358,15 @@ KORACART v2.3.3 — PRODUCTION SMOKE URL ASSERTION FIX
   failed homepage assertion. The skipped cases were the no-products check
   and four optional authenticated role checks without configured credentials.
 - GitHub Actions must rerun the production smoke workflow to confirm the fix.
+
+KORACART v2.4.0 — ISOLATED FULL BROWSER FUNCTIONAL ACCEPTANCE
+- Added FunctionalTestSeeder.php for disposable CI-only customer, vendor-applicant and delivery identities. The existing DatabaseSeeder provides the QA administrator, demo seller, categories and second seller's sample catalogue.
+- Added a deterministic local Paystack HTTP simulator at scripts/fake-paystack.mjs. It supports transaction initialisation, a test-checkout completion page and successful verification. It is not a production Paystack substitute and never contacts Paystack.
+- Added tests/e2e/production-functional.spec.js. It exercises customer registration, vendor application and admin approval, category management, product create/edit/archive, cart add/update/remove, two-seller checkout, address persistence, payment callback verification, valid and invalid signed webhooks, vendor order progression, delivery assignment, delivery status lifecycle, customer tracking/review, vendor earnings, withdrawal request, admin approval and payout recording.
+- Added playwright.functional.config.js and npm script test:functional-e2e.
+- Expanded .github/workflows/laravel-ci.yml with a separate Browser functional acceptance tests job. It runs after the PHPUnit suite on Ubuntu 24.04 using a fresh SQLite database and local Laravel + fake Paystack services. No production URL, Render DB, production credentials, real Paystack transaction, ImageKit, or email relay is used.
+- Playwright reports, traces, screenshots, videos and service logs are uploaded as a 14-day GitHub Actions artifact.
+- The test-only FunctionalTestSeeder must never be run against production data. Its test credentials are fixed CI fixtures only.
+- Validation performed during package preparation: PHP syntax lint for 134 PHP files; Node syntax checks for the fake gateway, functional spec and Playwright config; YAML parsing for both CI jobs; source/archive structure checks. Full Laravel PHPUnit and Playwright execution were not possible in this build environment because Composer, PDO SQLite and Playwright browser binaries were unavailable. GitHub Actions must execute the full suite before deployment.
+- The local Paystack simulator verifies KoraCart's integration flow but does not certify live Paystack credentials or production webhook delivery. A separately controlled Paystack test-mode acceptance check remains necessary before commercial launch.
+

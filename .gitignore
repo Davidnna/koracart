@@ -24,4 +24,5 @@ Thumbs.db
 !/storage/app/private/.gitignore
 !/storage/app/public/.gitignore
 /playwright-report/
+/playwright-functional-report/
 /test-results/

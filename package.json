@@ -1,9 +1,10 @@
 {
-  "name": "koracart-production-smoke-tests",
+  "name": "koracart-functional-e2e-tests",
   "private": true,
   "type": "module",
   "scripts": {
-    "test:production-smoke": "playwright test --config=playwright.config.js"
+    "test:production-smoke": "playwright test --config=playwright.config.js",
+    "test:functional-e2e": "playwright test --config=playwright.functional.config.js"
   },
   "devDependencies": {
     "@playwright/test": "1.55.0"

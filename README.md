@@ -286,3 +286,40 @@ The Playwright homepage smoke test validates the Explore products link by
 resolving its URL against the current page, checking that it is same-origin,
 and checking its `/shop` pathname. This accepts both relative links and
 absolute URLs generated from Laravel's `APP_URL`.
+
+## Isolated browser functional acceptance tests (v2.4.0)
+
+The `Browser functional acceptance tests` job runs a complete browser journey against a fresh, isolated SQLite database inside GitHub Actions. It does **not** connect to the Render production database, use production accounts, or send real payments. The job starts the Laravel application on the GitHub runner and starts `scripts/fake-paystack.mjs`, a local deterministic simulator that implements the Paystack transaction-initialisation and verification endpoints used by the application. The browser completes a clearly labelled simulated test payment.
+
+The functional workflow runs after the Laravel PHPUnit feature suite on pushes to `main` and pull requests. It is pinned to Ubuntu 24.04, installs Chromium, creates fresh QA identities, starts the local application and fake gateway, and uploads its Playwright HTML report, screenshots, videos and traces as a GitHub Actions artifact.
+
+### End-to-end workflows covered
+
+- Customer registration and authenticated session.
+- Customer vendor application, pending status and administrator approval.
+- Administrator category creation and visibility toggling.
+- Vendor product creation, editing and archiving.
+- Public product discovery and seller storefront availability.
+- Cart add, quantity update and removal.
+- Multi-vendor checkout with two different sellers in one order.
+- Checkout address capture and persistence.
+- Paystack transaction initialisation, test checkout callback and server-side transaction verification through the local simulator.
+- Signed webhook acceptance, invalid-signature rejection and duplicate-event handling.
+- Vendor order progression from paid to processing and ready for dispatch.
+- Administrator assignment of delivery personnel to both seller shipments.
+- Delivery personnel updates through picked up, in transit, out for delivery and delivered.
+- Customer order tracking and delivered-item review.
+- Vendor earnings release after delivery, withdrawal request, administrator approval and payment recording.
+
+The suite uses disposable test identities and a fresh SQLite database. Test data disappears when the GitHub-hosted runner is destroyed. It deliberately does not use Render, TiDB, ImageKit, Gmail, or a real Paystack account. ImageKit uploads and webhook-signature unit coverage remain in the Laravel feature suite.
+
+### Important Paystack distinction
+
+The local simulator validates KoraCart's Paystack integration code path, including request payload, authorization redirect, callback verification, settlement, and webhook handling. It does not prove that the production Paystack keys, webhook URL, merchant account, or network connectivity are configured correctly. Before accepting real payments, perform a separately controlled transaction using Paystack's official test keys on a non-production/staging setup and verify the real webhook delivery.
+
+### Running the functional suite
+
+The suite is run automatically by GitHub Actions as part of **KoraCart CI**. Open the workflow run and inspect the job **Browser functional acceptance tests**. Download the artifact named `koracart-functional-e2e-<run number>` for the HTML report and diagnostics.
+
+The test-only seeder `FunctionalTestSeeder` is intended solely for the isolated CI database. Do not run it against the production database. The QA passwords are test-only values and must never be reused for real accounts.
+
