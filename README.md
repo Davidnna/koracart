@@ -209,3 +209,11 @@ The Docker image enables Apache `mod_rewrite` and `AllowOverride All` for Larave
 The seller portal includes dedicated pages for vendor applications and application status, the approved seller dashboard, shop profile editing, product listing and forms, vendor order list and detail views, and earnings/withdrawal management. These views use the existing vendor controllers and route names; they do not introduce a separate vendor workflow or change the marketplace database schema.
 
 The `VendorPortalViewsTest` feature test exercises the customer application pages and the approved seller's dashboard, shop, product, order and finance pages. Run the complete feature suite in GitHub Actions or another PHP environment with Composer dependencies and `pdo_sqlite` installed before deploying.
+
+### User activation and role access
+
+New user models default to active, matching the `users.is_active` database
+column default. Role-protected routes also require an active account and the
+appropriate role. Automated feature tests should explicitly set `is_active`
+for active test users so authorization assertions exercise the intended role
+and resource-ownership rules.

@@ -209,3 +209,31 @@ feat(vendor): restore Seller Centre views and cover portal routes
 - Add vendor earnings and withdrawal page
 - Add feature coverage for vendor portal page rendering
 - Document current email delivery limitation on Render Free
+
+KORACART v2.2.1 — VENDOR ACCESS TEST FIX
+GitHub Actions reported two HTTP 403 failures in VendorPortalViewsTest.
+The routes are protected by RoleMiddleware, which checks both the user's
+is_active flag and the required role. The test fixtures created users with
+User::create() and immediately passed those same in-memory models to
+actingAs(). Database defaults are not necessarily hydrated into a newly
+inserted Eloquent model instance, so the in-memory is_active value could be
+null even though the database column defaults to true. That caused the test
+middleware to reject the fixture before the role or controller logic ran.
+
+Corrections:
+- User model now mirrors the schema default with protected $attributes =
+  ['is_active' => true], keeping newly created model instances consistent
+  with the database default.
+- Vendor portal tests explicitly mark the active customer and approved seller
+  fixtures as is_active=true.
+- Existing MarketplaceAccessTest users are explicitly active so their 403
+  assertions exercise role/ownership restrictions rather than inactive-user
+  rejection.
+- Added a regression test proving a newly created User model defaults active.
+- Added a regression test proving inactive customers remain blocked from the
+  vendor application route.
+
+No route middleware has been weakened. No database migration or production
+customer data changes are required. PHPUnit must be rerun in GitHub Actions;
+Composer dependencies and PDO SQLite are not available in this build runtime.
+

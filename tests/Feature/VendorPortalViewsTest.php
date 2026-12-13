@@ -32,6 +32,7 @@ class VendorPortalViewsTest extends TestCase
             'name' => 'Prospective Seller',
             'email' => 'prospective@example.test',
             'password' => 'StrongPass123',
+            'is_active' => true,
         ]);
         $customer->assignRole('customer');
 
@@ -45,12 +46,40 @@ class VendorPortalViewsTest extends TestCase
             ->assertSee('No application submitted');
     }
 
+    public function test_new_user_models_default_to_active(): void
+    {
+        $user = User::create([
+            'name' => 'Default Active User',
+            'email' => 'default-active@example.test',
+            'password' => 'StrongPass123',
+        ]);
+
+        $this->assertTrue($user->is_active);
+        $this->assertTrue($user->fresh()->is_active);
+    }
+
+    public function test_inactive_customer_cannot_open_vendor_application_pages(): void
+    {
+        $customer = User::create([
+            'name' => 'Suspended Customer',
+            'email' => 'suspended@example.test',
+            'password' => 'StrongPass123',
+            'is_active' => false,
+        ]);
+        $customer->assignRole('customer');
+
+        $this->actingAs($customer)
+            ->get(route('vendor.apply.form'))
+            ->assertForbidden();
+    }
+
     public function test_approved_vendor_can_open_all_seller_centre_pages(): void
     {
         $seller = User::create([
             'name' => 'Approved Seller',
             'email' => 'seller@example.test',
             'password' => 'StrongPass123',
+            'is_active' => true,
         ]);
         $seller->assignRole('customer');
         $seller->assignRole('vendor');
@@ -88,6 +117,7 @@ class VendorPortalViewsTest extends TestCase
             'name' => 'Marketplace Customer',
             'email' => 'buyer@example.test',
             'password' => 'StrongPass123',
+            'is_active' => true,
         ]);
         $customer->assignRole('customer');
 

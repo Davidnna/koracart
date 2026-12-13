@@ -10,6 +10,7 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
+    protected $attributes = ['is_active' => true];
     protected $fillable = ['name', 'email', 'phone', 'password', 'is_active'];
     protected $hidden = ['password', 'remember_token'];
     protected function casts(): array

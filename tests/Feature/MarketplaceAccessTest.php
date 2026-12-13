@@ -46,7 +46,7 @@ class MarketplaceAccessTest extends TestCase
 
     public function test_customer_cannot_access_administrator_dashboard(): void
     {
-        $customer = User::create(['name' => 'Buyer', 'email' => 'buyer@example.test', 'password' => 'StrongPass123']);
+        $customer = User::create(['name' => 'Buyer', 'email' => 'buyer@example.test', 'password' => 'StrongPass123', 'is_active' => true]);
         $customer->assignRole('customer');
 
         $this->actingAs($customer)->get(route('admin.dashboard'))->assertForbidden();
@@ -55,12 +55,12 @@ class MarketplaceAccessTest extends TestCase
 
     public function test_vendor_cannot_edit_another_vendors_product(): void
     {
-        $vendorA = User::create(['name' => 'Vendor A', 'email' => 'vendor-a@example.test', 'password' => 'StrongPass123']);
+        $vendorA = User::create(['name' => 'Vendor A', 'email' => 'vendor-a@example.test', 'password' => 'StrongPass123', 'is_active' => true]);
         $vendorA->assignRole('vendor');
         $profileA = VendorProfile::create(['user_id' => $vendorA->id, 'business_name' => 'Vendor A', 'status' => 'approved']);
         Shop::create(['vendor_id' => $profileA->id, 'name' => 'Shop A', 'slug' => 'shop-a', 'status' => 'active']);
 
-        $vendorB = User::create(['name' => 'Vendor B', 'email' => 'vendor-b@example.test', 'password' => 'StrongPass123']);
+        $vendorB = User::create(['name' => 'Vendor B', 'email' => 'vendor-b@example.test', 'password' => 'StrongPass123', 'is_active' => true]);
         $vendorB->assignRole('vendor');
         $profileB = VendorProfile::create(['user_id' => $vendorB->id, 'business_name' => 'Vendor B', 'status' => 'approved']);
         $shopB = Shop::create(['vendor_id' => $profileB->id, 'name' => 'Shop B', 'slug' => 'shop-b', 'status' => 'active']);
@@ -71,9 +71,9 @@ class MarketplaceAccessTest extends TestCase
 
     public function test_customer_cannot_view_another_customers_order(): void
     {
-        $owner = User::create(['name' => 'Order Owner', 'email' => 'owner@example.test', 'password' => 'StrongPass123']);
+        $owner = User::create(['name' => 'Order Owner', 'email' => 'owner@example.test', 'password' => 'StrongPass123', 'is_active' => true]);
         $owner->assignRole('customer');
-        $other = User::create(['name' => 'Other Buyer', 'email' => 'other@example.test', 'password' => 'StrongPass123']);
+        $other = User::create(['name' => 'Other Buyer', 'email' => 'other@example.test', 'password' => 'StrongPass123', 'is_active' => true]);
         $other->assignRole('customer');
         $order = Order::create([
             'customer_id' => $owner->id,
