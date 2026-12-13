@@ -247,3 +247,34 @@ VERSION 2.2.2 — VENDOR FINANCE HTML ENTITY FIX
   HTTP 200 but assertSee could not find the escaped string.
 - Full PHPUnit execution still requires GitHub Actions; no passing test result
   is claimed until CI confirms it.
+
+
+KORACART v2.3.0 — PRODUCTION READINESS CORRECTIONS
+
+Email delivery on Render Free:
+- Render Free blocks outbound SMTP ports 25, 465 and 587.
+- MAIL_MAILER defaults to array and MAIL_DELIVERY_ENABLED=false until the HTTPS email relay is configured. This silently suppresses email delivery without writing password-reset links into application logs.
+- Added a custom Laravel Google Apps Script mail transport using HTTPS.
+- Added scripts/google-apps-script/Code.gs for the KoraCart Gmail account.
+- The relay uses an HMAC-SHA256 signature, timestamp tolerance and nonce replay protection.
+- The relay sends as the Google account that owns the Apps Script deployment.
+- Google consumer Apps Script MailApp quota is 100 recipients per day; this is suitable for low-volume testing, not a high-volume commercial service.
+- No Gmail App Password is used by this HTTPS relay.
+- To activate, deploy the Apps Script as a Web App (execute as the Gmail account owner; access Anyone), set Script Property KORACART_MAIL_SECRET, then set Render MAIL_MAILER=google_apps_script, GOOGLE_APPS_SCRIPT_URL and GOOGLE_APPS_SCRIPT_SECRET.
+- Until configured, MAIL_MAILER=array and MAIL_DELIVERY_ENABLED=false suppress outbound email; password-reset requests show an explicit unavailable message.
+
+Security and inventory:
+- Added an additive migration to encrypt existing withdrawal account names and account numbers using Laravel Crypt and the current APP_KEY.
+- The legacy database columns now retain only a placeholder and masked account number; encrypted values are stored in TEXT columns.
+- WithdrawalRequest transparently decrypts values for authorised application code.
+- APP_KEY must remain stable. Changing APP_KEY without an explicit re-encryption/rotation plan makes encrypted bank details unreadable.
+- Vendor product stock edits now lock the product row and re-check active reservations inside the same transaction used for the update, matching checkout's product-row locking strategy.
+
+Request handling:
+- On Render with QUEUE_CONNECTION=sync, notification email and Paystack processing jobs are dispatched after the HTTP response. On local Docker with QUEUE_CONNECTION=database, they are sent to the database queue and handled by the worker container.
+- Marketplace settings (reservation minutes, delivery fee and default commission) are read through cached Laravel config rather than calling env() from runtime business logic.
+
+Validation:
+- New automated tests cover the HTTPS Gmail relay request/signature and encrypted withdrawal bank details.
+- The source must pass GitHub Actions before deployment. The new tests have not yet been executed in this authoring environment because Composer dependencies and PDO SQLite are unavailable here.
+- composer.lock is still not present; dependency locking remains a separate task that requires Composer dependency resolution in CI.

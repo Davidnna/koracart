@@ -28,9 +28,9 @@ class CheckoutService
             $groups = [];
             $subtotal = 0;
             $deliveryTotal = 0;
-            $reservationMinutes = (int) env('ORDER_RESERVATION_MINUTES', 20);
-            $deliveryFee = (int) env('DEFAULT_DELIVERY_FEE_KOBO', 150000);
-            $commissionRate = (float) Setting::valueFor('platform_commission_rate', env('PLATFORM_COMMISSION_RATE', 5));
+            $reservationMinutes = (int) config('services.marketplace.reservation_minutes', 20);
+            $deliveryFee = (int) config('services.marketplace.delivery_fee_kobo', 150000);
+            $commissionRate = (float) Setting::valueFor('platform_commission_rate', config('services.marketplace.commission_rate', 5));
 
             foreach ($cart->items as $cartItem) {
                 $product = Product::with('shop.vendor')->lockForUpdate()->find($cartItem->product_id);

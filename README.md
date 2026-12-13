@@ -100,7 +100,7 @@ Configure the Paystack webhook URL as:
 
 `https://YOUR_DOMAIN/payments/paystack/webhook`
 
-The application supports Paystack’s current timestamped `Paystack-Signature` header using the webhook signing secret (`whsec_...`), including a five-minute replay window and multiple active secrets during rotation. It retains compatibility with the legacy `X-Paystack-Signature` header while it is still enabled. Signed payment events are dispatched to the payment-processing job and verified server-side. Local Docker development uses a database queue and a separate worker; the zero-cost Render deployment uses `QUEUE_CONNECTION=sync`, so the same job is processed within the web request without a paid worker. The supplied environment example and Render Blueprint contain the KoraCart Gmail SMTP sender settings. However, Render Free blocks outbound SMTP ports 25, 465 and 587, so Gmail SMTP cannot deliver messages from that plan. For live password-reset and transactional email on Render Free, integrate an HTTPS-based transactional email API with an authorised sender. Until that is configured, do not assume email delivery is active. Do not put the Paystack secret key in frontend code, commit it to Git, or send it through chat. KoraCart stores payment references and verification metadata, not customers' card numbers or CVVs.
+The application supports Paystack’s current timestamped `Paystack-Signature` header using the webhook signing secret (`whsec_...`), including a five-minute replay window and multiple active secrets during rotation. It retains compatibility with the legacy `X-Paystack-Signature` header while it is still enabled. Signed payment events are recorded and dispatched to the payment-processing job after the webhook response, avoiding an unnecessary Paystack API verification call before acknowledgement. Local Docker development uses a database queue and a separate worker. When `QUEUE_CONNECTION=sync` on Render Free, KoraCart dispatches payment and notification jobs after the HTTP response, so no paid worker is required. Render Free blocks outbound SMTP ports 25, 465 and 587. KoraCart therefore includes an HTTPS Google Apps Script mail relay that uses the existing `kora.cart.ng@gmail.com` account. Until that relay is deployed and enabled, `MAIL_MAILER=array` and `MAIL_DELIVERY_ENABLED=false` suppress outbound email, and password-reset requests display an explicit unavailable message. Do not put the Paystack secret key in frontend code, commit it to Git, or send it through chat. KoraCart stores payment references and verification metadata, not customers' card numbers or CVVs.
 
 The customer pays once for the combined checkout. KoraCart creates one parent order and separate vendor orders. Commission is calculated per vendor order. Vendor earnings are released to the vendor ledger after the relevant shipment is marked delivered. The first implementation records vendor withdrawals and administrator settlement; it does not automatically transfer money to vendor bank accounts.
 
@@ -128,7 +128,7 @@ KoraCart can be demonstrated on a $0/month infrastructure configuration using fr
 - **Render Free Web Service (`koracart`, Singapore):** runs the Laravel Docker container. The free service has 750 instance-hours per workspace each month, sleeps after 15 minutes without inbound traffic, may restart, and can take about a minute to wake. Its filesystem is ephemeral, so KoraCart does not store uploaded images on the Render container.
 - **TiDB Cloud Starter (MySQL-compatible):** stores marketplace data. The first five free MySQL-compatible Starter instances in an organisation receive up to 5 GiB row storage and 50 million Request Units per month. Keep the spending limit at $0; when a free quota is exhausted, new connections are denied or operations are throttled until the quota resets. TiDB supports the common MySQL 5.7/8.0 protocol and syntax used by this application, but it is not a drop-in replacement for every MySQL feature. Run the full migration and checkout/payment test suite against the created TiDB instance before accepting the deployment.
 - **ImageKit Forever Free:** stores and delivers vendor product/shop images. The published free plan includes 3 GB DAM storage and 20 GB monthly bandwidth. Use its server-side API key only in Render environment variables; never expose the private key in browser code or commit it to Git.
-- **Transactional email:** the current source contains Gmail SMTP settings, but Render Free blocks outbound SMTP ports 25, 465 and 587. Configure an HTTPS-based email API and an authorised sender before relying on password resets or customer/vendor email notifications.
+- **Transactional email:** Render Free blocks outbound SMTP ports 25, 465 and 587. KoraCart includes an HTTPS Google Apps Script relay using `kora.cart.ng@gmail.com`; it must be deployed and configured before email delivery is enabled. The consumer Gmail Apps Script quota is 100 recipients per day.
 
 ### Render Blueprint setup
 
@@ -139,14 +139,27 @@ KoraCart can be demonstrated on a $0/month infrastructure configuration using fr
 5. Add a valid Laravel `APP_KEY`, the KoraCart administrator email and a strong password, plus Paystack **test** public, secret, and webhook signing keys. Generate the key as a 32-byte Laravel key (for example, with `php artisan key:generate --show` in a PHP/Laravel environment, or the PowerShell command in `DEPLOYMENT_CONTEXT.txt`). Enter it only in Render's secret field. Do not put credentials in GitHub or this repository.
 6. Keep `RUN_MIGRATIONS=true`, `RUN_SEEDERS=true`, and `SEED_DEMO_DATA=false`. The container entrypoint runs migrations and idempotent base seeding at startup. The first successful start creates the administrator and base categories.
 7. Deploy. Use the free `onrender.com` URL generated by Render; do not purchase a domain for the academic demonstration.
-8. Before relying on password-reset or transactional email, configure an HTTPS-based transactional email API with an authorised sender. The supplied Gmail SMTP settings cannot deliver through Render Free because outbound SMTP ports are blocked.
+8. To enable password-reset and transactional email, deploy `scripts/google-apps-script/Code.gs` as a Web App using the KoraCart Gmail account, set the `KORACART_MAIL_SECRET` Script Property, then add the deployment URL and the same secret to Render as `GOOGLE_APPS_SCRIPT_URL` and `GOOGLE_APPS_SCRIPT_SECRET`. Finally set `MAIL_MAILER=google_apps_script` and `MAIL_DELIVERY_ENABLED=true`. Until these steps are complete, keep the default `array` mailer and email delivery disabled.
+
+
+
+### Google Apps Script Gmail relay setup
+
+1. Sign in to [Google Apps Script](https://script.google.com/) using `kora.cart.ng@gmail.com` and create a project named `KoraCart Mail Relay`.
+2. Replace the editor contents with `scripts/google-apps-script/Code.gs`.
+3. In Project Settings, add a Script Property named `KORACART_MAIL_SECRET`. Generate a random secret of at least 32 characters and keep it private.
+4. Run `authoriseKoraCartMail` once from the Apps Script editor and approve the mail permission.
+5. Deploy as a Web App, execute as the deploying account, and set access to Anyone. Copy the `/exec` deployment URL.
+6. In Render, set `GOOGLE_APPS_SCRIPT_URL` to that URL and `GOOGLE_APPS_SCRIPT_SECRET` to the exact same secret. Set `MAIL_MAILER=google_apps_script` and `MAIL_DELIVERY_ENABLED=true`. Keep `MAIL_FROM_ADDRESS=kora.cart.ng@gmail.com` and `MAIL_FROM_NAME=KoraCart`. Remove the old `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` and `MAIL_SCHEME` SMTP variables; an App Password is not used by this relay.
+
+The relay authenticates requests with HMAC-SHA256, a five-minute timestamp window and nonce replay protection. Apps Script's ContentService redirects its response to a one-time `script.googleusercontent.com` URL; the Laravel transport follows that response with GET and retries only the read-only response fetch, never the side-effecting send request. Consumer Gmail Apps Script MailApp is limited to 100 recipients per day, so this is a low-volume project solution rather than a high-volume commercial mail service.
 
 ### How the free deployment handles background work and persistence
 
-- `QUEUE_CONNECTION=sync` processes the Paystack verification job in the web request, so no paid queue worker is required. Webhook processing remains idempotent; verify it with Paystack test events.
+- Local Docker uses `QUEUE_CONNECTION=database` and its worker container. Render Free uses `QUEUE_CONNECTION=sync`; payment verification and notification email jobs are then dispatched after the HTTP response, so no paid queue worker is required. Paystack webhook events are acknowledged before the verification job runs. Webhook processing remains idempotent; verify it with Paystack test events.
 - Reservation expiry is run opportunistically on incoming application traffic, at most once every five minutes using the database cache. This avoids a paid Render cron service. If the site receives no traffic, expiry processing waits until the next request; payment verification independently detects expired reservations and marks late payments for review. This is an intentional free-tier compromise: order expiry is not guaranteed to run at the exact expiry minute when the site is idle.
 - Sessions and cache use database-backed tables, so they survive Render container restarts. Product and shop image uploads are sent to ImageKit; the ephemeral Render filesystem is not used for persistent media.
-- The supplied Render Blueprint contains Gmail SMTP settings, but Render Free blocks outbound SMTP ports 25, 465 and 587. Email delivery is therefore not verified on the current free service; configure an HTTPS-based transactional email API and an authorised sender before relying on password resets or customer/vendor email notifications.
+- Render Free blocks outbound SMTP ports 25, 465 and 587. The current Blueprint therefore disables outbound email by default. Deploy the included Google Apps Script relay and enable it explicitly before relying on password resets or customer/vendor email notifications.
 
 ### Free-tier limitations and cost boundary
 
@@ -156,7 +169,7 @@ The infrastructure subscription target is **$0 per month** while usage remains w
 
 ### Pre-launch acceptance checks
 
-Before presenting the application, verify registration and login, administrator seeding, vendor approval, product and shop image upload/replacement, customer checkout, Paystack test callbacks and signed webhooks, inventory reservation and expiry, delivery updates, vendor settlement records, password-reset email (if Resend is configured), and database export/restore. Keep a separate database export because the free TiDB tier's free usage allowance is not a substitute for an independent backup.
+Before presenting the application, verify registration and login, administrator seeding, vendor approval, product and shop image upload/replacement, customer checkout, Paystack test callbacks and signed webhooks, inventory reservation and expiry, delivery updates, vendor settlement records, password-reset email (after the Google Apps Script relay is configured), and database export/restore. Keep a separate database export because the free TiDB tier's free usage allowance is not a substitute for an independent backup.
 
 ## Important application behaviour
 
@@ -217,3 +230,7 @@ column default. Role-protected routes also require an active account and the
 appropriate role. Automated feature tests should explicitly set `is_active`
 for active test users so authorization assertions exercise the intended role
 and resource-ownership rules.
+
+### Email delivery on Render Free
+
+Render Free blocks outbound SMTP ports 25, 465 and 587. KoraCart therefore defaults to `MAIL_MAILER=array` and `MAIL_DELIVERY_ENABLED=false` until its HTTPS Google Apps Script relay is configured. This avoids attempting blocked SMTP connections and avoids writing password-reset links to application logs. The relay source and setup instructions are in `scripts/google-apps-script/Code.gs` and `DEPLOYMENT_CONTEXT.txt`. It uses the `kora.cart.ng@gmail.com` Google account without an App Password. Google consumer Apps Script MailApp currently allows 100 email recipients per day, so this is intended for low-volume project testing rather than a production-scale marketplace.

@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use App\Models\UserNotification;
-use Illuminate\Support\Facades\Mail;
+use App\Jobs\SendNotificationEmail;
 use Illuminate\Support\Facades\DB;
 
 class NotificationService
@@ -22,14 +22,11 @@ class NotificationService
         ]);
 
         $user = $recipient instanceof User ? $recipient : User::find($userId);
-        if ($user && $user->email) {
+        if ($user && $user->email && config('mail.delivery_enabled', false)) {
             DB::afterCommit(function () use ($user, $message, $title) {
-                try {
-                    Mail::raw($message, function ($mail) use ($user, $title) {
-                        $mail->to($user->email)->subject('KoraCart: '.$title);
-                    });
-                } catch (\Throwable $exception) {
-                    report($exception);
+                $pendingJob = SendNotificationEmail::dispatch($user->id, $title, $message);
+                if (config('queue.default') === 'sync') {
+                    $pendingJob->afterResponse();
                 }
             });
         }

@@ -191,7 +191,15 @@ class PaymentService
         ]);
 
         if (in_array($event, ['charge.success', 'charge.failed'], true)) {
-            ProcessPaystackPayment::dispatch($reference)->afterCommit();
+            $pendingJob = ProcessPaystackPayment::dispatch($reference);
+            if (config('queue.default') === 'sync') {
+                // Render Free has no separate worker; acknowledge the webhook
+                // before processing the payment verification job.
+                $pendingJob->afterResponse();
+            } else {
+                // Local Docker uses the database queue and its queue worker.
+                $pendingJob->afterCommit();
+            }
         }
 
         return $payment->fresh();

@@ -21,7 +21,7 @@ class AdminFinanceController extends Controller
         $withdrawals = WithdrawalRequest::with('vendor.user')->latest()->paginate(20);
         $commissions = Commission::with('vendorOrder.order', 'vendor')->latest()->limit(30)->get();
         $totals = ['commission' => (int) Commission::sum('commission_amount_kobo'), 'withdrawals' => (int) WithdrawalRequest::where('status', 'paid')->sum('amount_kobo')];
-        $commissionRate = (float) Setting::valueFor('platform_commission_rate', env('PLATFORM_COMMISSION_RATE', 5));
+        $commissionRate = (float) Setting::valueFor('platform_commission_rate', config('services.marketplace.commission_rate', 5));
         $payments = Payment::with('order.customer')->latest()->limit(30)->get();
         return view('admin.finance.index', compact('withdrawals', 'commissions', 'totals', 'commissionRate', 'payments'));
     }

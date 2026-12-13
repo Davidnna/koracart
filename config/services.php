@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'marketplace' => [
+        'reservation_minutes' => (int) env('ORDER_RESERVATION_MINUTES', 20),
+        'delivery_fee_kobo' => (int) env('DEFAULT_DELIVERY_FEE_KOBO', 150000),
+        'commission_rate' => (float) env('PLATFORM_COMMISSION_RATE', 5),
+    ],
     'imagekit' => [
         'private_key' => env('IMAGEKIT_PRIVATE_KEY'),
     ],

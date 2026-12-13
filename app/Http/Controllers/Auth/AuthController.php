@@ -22,6 +22,9 @@ class AuthController extends Controller
     public function sendResetLink(Request $request)
     {
         $request->validate(['email' => ['required', 'email']]);
+        if (!config('mail.delivery_enabled', false)) {
+            return back()->withErrors(['email' => 'Password reset emails are not enabled yet. Please contact KoraCart support.']);
+        }
         $status = PasswordBroker::sendResetLink($request->only('email'));
         return $status === PasswordBroker::RESET_LINK_SENT
             ? back()->with('success', __($status))

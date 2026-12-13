@@ -71,34 +71,48 @@ class VendorProductController extends Controller
     {
         abort_unless($product->shop_id === $this->shop()->id, 403);
         $data = $this->validateProduct($request, $product->id);
-        $reserved = (int) InventoryReservation::where('product_id', $product->id)->where('status', 'reserved')->where('expires_at', '>', now())->sum('quantity');
-        if ((int) $data['stock_quantity'] < $reserved) {
-            throw ValidationException::withMessages(['stock_quantity' => 'Stock cannot be reduced below the quantity currently reserved for unpaid orders.']);
-        }
         $data['price_kobo'] = (int) round(((float) $data['price_naira']) * 100);
         unset($data['price_naira']);
 
         $uploadedImage = $request->hasFile('image') ? $media->upload($request->file('image'), 'products') : null;
-        $oldImage = $uploadedImage ? $product->images()->first() : null;
+        $oldImageFileId = null;
 
         try {
-            DB::transaction(function () use ($product, $data, $uploadedImage) {
-                $product->update($data);
-                if ($uploadedImage) {
-                    $product->images()->delete();
-                    $product->images()->create([
-                        'image_path' => $uploadedImage['url'],
-                        'imagekit_file_id' => $uploadedImage['file_id'],
-                        'alt_text' => $product->name,
+            DB::transaction(function () use ($product, $data, $uploadedImage, &$oldImageFileId) {
+                // Checkout locks this same product row before reserving stock.
+                // Locking here makes the reservation check and stock update atomic.
+                $lockedProduct = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
+                abort_unless($lockedProduct->shop_id === $this->shop()->id, 403);
+
+                $reserved = (int) InventoryReservation::where('product_id', $lockedProduct->id)
+                    ->where('status', 'reserved')
+                    ->where('expires_at', '>', now())
+                    ->sum('quantity');
+
+                if ((int) $data['stock_quantity'] < $reserved) {
+                    throw ValidationException::withMessages([
+                        'stock_quantity' => 'Stock cannot be reduced below the quantity currently reserved for unpaid orders.',
                     ]);
                 }
-            });
+
+                $lockedProduct->update($data);
+
+                if ($uploadedImage) {
+                    $oldImageFileId = $lockedProduct->images()->value('imagekit_file_id');
+                    $lockedProduct->images()->delete();
+                    $lockedProduct->images()->create([
+                        'image_path' => $uploadedImage['url'],
+                        'imagekit_file_id' => $uploadedImage['file_id'],
+                        'alt_text' => $lockedProduct->name,
+                    ]);
+                }
+            }, 3);
         } catch (Throwable $exception) {
             if ($uploadedImage) $media->delete($uploadedImage['file_id']);
             throw $exception;
         }
 
-        if ($oldImage) $media->delete($oldImage->imagekit_file_id);
+        if ($oldImageFileId) $media->delete($oldImageFileId);
         return redirect()->route('vendor.products.index')->with('success', 'Product updated.');
     }
 
