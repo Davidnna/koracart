@@ -100,7 +100,7 @@ Configure the Paystack webhook URL as:
 
 `https://YOUR_DOMAIN/payments/paystack/webhook`
 
-The application supports Paystack’s current timestamped `Paystack-Signature` header using the webhook signing secret (`whsec_...`), including a five-minute replay window and multiple active secrets during rotation. It retains compatibility with the legacy `X-Paystack-Signature` header while it is still enabled. Signed payment events are dispatched to the payment-processing job and verified server-side. Local Docker development uses a database queue and a separate worker; the zero-cost Render deployment uses `QUEUE_CONNECTION=sync`, so the same job is processed within the web request without a paid worker. Configure the optional Resend API transport to deliver transactional email and password-reset messages; the default mailer writes messages to the log. Do not put the secret key in frontend code, commit it to Git, or send it through chat. KoraCart stores payment references and verification metadata, not customers' card numbers or CVVs.
+The application supports Paystack’s current timestamped `Paystack-Signature` header using the webhook signing secret (`whsec_...`), including a five-minute replay window and multiple active secrets during rotation. It retains compatibility with the legacy `X-Paystack-Signature` header while it is still enabled. Signed payment events are dispatched to the payment-processing job and verified server-side. Local Docker development uses a database queue and a separate worker; the zero-cost Render deployment uses `QUEUE_CONNECTION=sync`, so the same job is processed within the web request without a paid worker. The supplied environment example and Render Blueprint contain the KoraCart Gmail SMTP sender settings. However, Render Free blocks outbound SMTP ports 25, 465 and 587, so Gmail SMTP cannot deliver messages from that plan. For live password-reset and transactional email on Render Free, integrate an HTTPS-based transactional email API with an authorised sender. Until that is configured, do not assume email delivery is active. Do not put the Paystack secret key in frontend code, commit it to Git, or send it through chat. KoraCart stores payment references and verification metadata, not customers' card numbers or CVVs.
 
 The customer pays once for the combined checkout. KoraCart creates one parent order and separate vendor orders. Commission is calculated per vendor order. Vendor earnings are released to the vendor ledger after the relevant shipment is marked delivered. The first implementation records vendor withdrawals and administrator settlement; it does not automatically transfer money to vendor bank accounts.
 
@@ -128,7 +128,7 @@ KoraCart can be demonstrated on a $0/month infrastructure configuration using fr
 - **Render Free Web Service (`koracart`, Singapore):** runs the Laravel Docker container. The free service has 750 instance-hours per workspace each month, sleeps after 15 minutes without inbound traffic, may restart, and can take about a minute to wake. Its filesystem is ephemeral, so KoraCart does not store uploaded images on the Render container.
 - **TiDB Cloud Starter (MySQL-compatible):** stores marketplace data. The first five free MySQL-compatible Starter instances in an organisation receive up to 5 GiB row storage and 50 million Request Units per month. Keep the spending limit at $0; when a free quota is exhausted, new connections are denied or operations are throttled until the quota resets. TiDB supports the common MySQL 5.7/8.0 protocol and syntax used by this application, but it is not a drop-in replacement for every MySQL feature. Run the full migration and checkout/payment test suite against the created TiDB instance before accepting the deployment.
 - **ImageKit Forever Free:** stores and delivers vendor product/shop images. The published free plan includes 3 GB DAM storage and 20 GB monthly bandwidth. Use its server-side API key only in Render environment variables; never expose the private key in browser code or commit it to Git.
-- **Resend (optional):** transactional email can be enabled on its free plan (3,000 emails per month, capped at 100 per day) after configuring a verified sender domain and API key. Until then, `MAIL_MAILER=smtp` writes email messages to application logs rather than delivering them. The Composer SDK is included, and Laravel's Resend mail transport is configured.
+- **Transactional email:** the current source contains Gmail SMTP settings, but Render Free blocks outbound SMTP ports 25, 465 and 587. Configure an HTTPS-based email API and an authorised sender before relying on password resets or customer/vendor email notifications.
 
 ### Render Blueprint setup
 
@@ -139,14 +139,14 @@ KoraCart can be demonstrated on a $0/month infrastructure configuration using fr
 5. Add a valid Laravel `APP_KEY`, the KoraCart administrator email and a strong password, plus Paystack **test** public, secret, and webhook signing keys. Generate the key as a 32-byte Laravel key (for example, with `php artisan key:generate --show` in a PHP/Laravel environment, or the PowerShell command in `DEPLOYMENT_CONTEXT.txt`). Enter it only in Render's secret field. Do not put credentials in GitHub or this repository.
 6. Keep `RUN_MIGRATIONS=true`, `RUN_SEEDERS=true`, and `SEED_DEMO_DATA=false`. The container entrypoint runs migrations and idempotent base seeding at startup. The first successful start creates the administrator and base categories.
 7. Deploy. Use the free `onrender.com` URL generated by Render; do not purchase a domain for the academic demonstration.
-8. Once the deployment is live, create a Resend account only if password-reset/transactional email is required. Verify a sender domain, then set `MAIL_MAILER=resend`, `RESEND_API_KEY`, and `MAIL_FROM_ADDRESS` in Render. Without these settings, email is logged but not delivered.
+8. Before relying on password-reset or transactional email, configure an HTTPS-based transactional email API with an authorised sender. The supplied Gmail SMTP settings cannot deliver through Render Free because outbound SMTP ports are blocked.
 
 ### How the free deployment handles background work and persistence
 
 - `QUEUE_CONNECTION=sync` processes the Paystack verification job in the web request, so no paid queue worker is required. Webhook processing remains idempotent; verify it with Paystack test events.
 - Reservation expiry is run opportunistically on incoming application traffic, at most once every five minutes using the database cache. This avoids a paid Render cron service. If the site receives no traffic, expiry processing waits until the next request; payment verification independently detects expired reservations and marks late payments for review. This is an intentional free-tier compromise: order expiry is not guaranteed to run at the exact expiry minute when the site is idle.
 - Sessions and cache use database-backed tables, so they survive Render container restarts. Product and shop image uploads are sent to ImageKit; the ephemeral Render filesystem is not used for persistent media.
-- The application currently defaults to the `log` mailer. To enable password-reset and transactional email, set `MAIL_MAILER=resend`, `RESEND_API_KEY`, and a sender address on a domain verified with Resend. Render Free blocks outbound SMTP ports 25, 465, and 587, so use the HTTPS-based Resend transport rather than SMTP.
+- The supplied Render Blueprint contains Gmail SMTP settings, but Render Free blocks outbound SMTP ports 25, 465 and 587. Email delivery is therefore not verified on the current free service; configure an HTTPS-based transactional email API and an authorised sender before relying on password resets or customer/vendor email notifications.
 
 ### Free-tier limitations and cost boundary
 
@@ -178,7 +178,7 @@ Run the automated feature tests with:
 php artisan test
 ```
 
-The test suite covers storefront access, customer registration and role assignment, protected dashboards, vendor product ownership, customer order privacy and splitting a combined checkout into vendor-specific orders. Enable `pdo_sqlite` for the in-memory test database or use a dedicated test database; never point automated tests at production data.
+The test suite covers storefront access, customer registration and role assignment, protected dashboards, vendor product ownership, customer order privacy, splitting a combined checkout into vendor-specific orders, payment idempotency, Paystack webhook signatures, shipment earnings, ImageKit media handling, free-hosting reservation expiry, and seller-portal page rendering. Enable `pdo_sqlite` for the in-memory test database or use a dedicated test database; never point automated tests at production data.
 
 ## Project structure
 
@@ -202,3 +202,10 @@ The test suite covers storefront access, customer registration and role assignme
 ### Apache routing on Render
 
 The Docker image enables Apache `mod_rewrite` and `AllowOverride All` for Laravel's `public` document root. Keep `public/.htaccess`; it forwards application URLs to Laravel's front controller. Render's health check uses Laravel's `/up` endpoint.
+
+
+## Seller Centre pages (v2.2)
+
+The seller portal includes dedicated pages for vendor applications and application status, the approved seller dashboard, shop profile editing, product listing and forms, vendor order list and detail views, and earnings/withdrawal management. These views use the existing vendor controllers and route names; they do not introduce a separate vendor workflow or change the marketplace database schema.
+
+The `VendorPortalViewsTest` feature test exercises the customer application pages and the approved seller's dashboard, shop, product, order and finance pages. Run the complete feature suite in GitHub Actions or another PHP environment with Composer dependencies and `pdo_sqlite` installed before deploying.

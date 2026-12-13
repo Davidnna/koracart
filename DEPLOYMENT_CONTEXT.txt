@@ -167,3 +167,45 @@ Separate build reproducibility observation:
 - Composer therefore resolves dependency versions during each image build.
 - This did not cause the Apache startup failure, but a committed composer.lock
   should be added in a subsequent controlled change to make builds reproducible.
+
+
+KORACART SOURCE REVISION — VERSION 2.2
+Base: user-supplied KoraCart_Full_Source_Render_Only_v2.1_Apache_Syntax_Fix.zip.
+
+Changes made in v2.2:
+- Added the missing vendor application form and application-status view.
+- Added the approved vendor dashboard.
+- Added shop profile editing view.
+- Added vendor product list and create/edit form views.
+- Added vendor order list and detail views, including the existing status-transition form and shipment tracking history.
+- Added vendor earnings, wallet transaction and withdrawal request view.
+- Added a shared Seller Centre sidebar partial.
+- Added tests/Feature/VendorPortalViewsTest.php to exercise the customer application pages and the approved seller portal routes.
+- Updated README documentation to describe the added pages, test coverage, and the Render Free SMTP limitation.
+- No database schema changes or destructive migration changes were made.
+- Existing Paystack verification, payment idempotency, inventory reservation, shipment status and vendor earnings service logic were retained from the supplied v2.1 source; they were not rewritten as part of this view-restoration revision.
+
+Validation performed in the available build environment:
+- PHP syntax lint: 125 PHP files passed `php -l`.
+- Controller `view()` references: all referenced Blade templates now exist.
+- Blade `@include` references: all referenced partials exist.
+- Named routes used by Blade views: all references resolve to declared route names.
+- ZIP archive integrity: verified after packaging.
+- PHPUnit / Laravel feature tests were not executed here because Composer, Laravel vendor dependencies and the PDO SQLite driver are not installed in this build environment. The new and existing feature tests must run in GitHub Actions before deployment.
+- composer.lock remains absent from the supplied source and was not fabricated. Generate it with Composer in a PHP environment and commit it in a separate controlled dependency-resolution change.
+
+Email delivery note:
+- The supplied source retains MAIL_MAILER=smtp and the KoraCart Gmail SMTP settings.
+- Render Free blocks outbound SMTP ports 25, 465 and 587. Therefore Gmail SMTP delivery from the current Render Free service is not verified and should not be represented as operational. Use an HTTPS transactional-email API with an authorised sender if outbound email is required on Render Free.
+- No email credentials or App Passwords are included in this ZIP.
+
+Suggested v2.2 commit message:
+feat(vendor): restore Seller Centre views and cover portal routes
+
+- Add vendor application and application-status pages
+- Add Seller Centre dashboard and shop profile editor
+- Add product management list and form pages
+- Add vendor order list, details and fulfilment status page
+- Add vendor earnings and withdrawal page
+- Add feature coverage for vendor portal page rendering
+- Document current email delivery limitation on Render Free
