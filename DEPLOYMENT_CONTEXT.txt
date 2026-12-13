@@ -328,3 +328,18 @@ Packaging correction:
   and shared Seller Centre sidebar.
 - Future packaging must exclude only the root Composer /vendor directory;
   never exclude any nested directory named vendor.
+
+KORACART v2.3.2 — PLAYWRIGHT RUNNER COMPATIBILITY FIX
+- Updated only the production-smoke GitHub Actions job runner from
+  ubuntu-latest to ubuntu-24.04.
+- Kept the Laravel CI job on ubuntu-latest because it does not install or run
+  Playwright browsers.
+- Retained the pinned @playwright/test 1.55.0 dependency and the Chromium
+  installation command `npx playwright install --with-deps chromium`.
+- This avoids the reported Ubuntu 26.04 fallback, which Playwright 1.55.0
+  cannot use for Chromium system dependency installation.
+- No Laravel application code, database migrations, environment variables,
+  Render settings, Paystack settings or production data were changed.
+- GitHub Actions must rerun the production smoke workflow to confirm the
+  runner can install Chromium and execute the tests.
+
